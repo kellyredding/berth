@@ -7,9 +7,13 @@ import Foundation
 /// `request.op` is:
 ///
 /// - `observe`: `{host, marker, username, password, code, methods,
-///   methodOffered}`: each field the selector of its first visible match, or
-///   null; whether a list of verification methods shows, and whether a row
-///   of it matches `request.method` (the step's, or null).
+///   methodOffered, opener, passwordSwitch}`: each field the selector of its
+///   first visible match, or null; whether a list of verification methods
+///   shows, and whether a row of it matches `request.method` (the step's, or
+///   null); whether the flow's opener and password-switch buttons show. A
+///   visible button labelled one of `markerLabels` is a marker too.
+/// - `press`: clicks the flow's button named by `request.button`, `opener`
+///   or `passwordSwitch`; returns `{clicked}`.
 /// - `fill`: sets `request.fills` (`[{field, value}]`) the way React and
 ///   Angular forms accept, then submits the last; returns
 ///   `{filled: [{field, selector}], submitted, missing}`.
@@ -150,6 +154,12 @@ enum SigninScript {
             }
           } catch (error) {}
         }
+        if (!result.marker && spec.markerLabels.length) {
+          const labelled = findByLabel(spec.markerLabels);
+          if (labelled) result.marker = "button labelled " + labelled.label;
+        }
+        result.opener = spec.opener.length > 0 && findByLabel(spec.opener) !== null;
+        result.passwordSwitch = spec.passwordSwitch.length > 0 && findByLabel(spec.passwordSwitch) !== null;
         for (const name of ["username", "password", "code"]) {
           const found = find(spec.fields[name].selectors);
           result[name] = found ? found.selector : null;
@@ -162,6 +172,14 @@ enum SigninScript {
           result.methodOffered = result.methods && methodRow(rows, request.method) !== null;
         }
         return result;
+      }
+
+      if (request.op === "press") {
+        const labels = spec[request.button] || [];
+        const button = labels.length ? findByLabel(labels) : null;
+        if (!button) return { clicked: null };
+        button.node.click();
+        return { clicked: "button labelled " + button.label };
       }
 
       if (request.op === "method") {

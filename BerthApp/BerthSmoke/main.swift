@@ -561,6 +561,71 @@ check("a fixture page on any host counts by its markers",
         return run.next(PageObservation(host: "127.0.0.1", marker: "#okta-sign-in", username: "input[name=identifier]"), now: at(1)) }()
         == SigninDecision.fill([.username]))
 
+let openai = SigninFlow.openai.spec
+check("openai: lives on auth.openai.com, not the site it signs in to",
+      openai.hosts.keeps(host: "auth.openai.com") && !openai.hosts.keeps(host: "chatgpt.com"))
+check("openai: begins on the site, with buttons found by their text",
+      openai.startsOnSite && openai.opener == ["Log in"] && openai.passwordSwitch == ["Continue with password"]
+        && openai.markerLabels.contains("Log in") && openai.codeAfterPassword && openai.together)
+check("google and okta begin on their own pages and take any code they see",
+      !google.startsOnSite && !okta.startsOnSite && !google.codeAfterPassword && !okta.codeAfterPassword)
+check("the script gets the opener, the password switch and the marker labels as data",
+      openai.scriptArgument["opener"] as? [String] == ["Log in"]
+        && openai.scriptArgument["passwordSwitch"] as? [String] == ["Continue with password"]
+        && okta.scriptArgument["markerLabels"] as? [String] == [])
+check("the script can press a flow's named button", SigninScript.source.contains(#"request.op === "press""#))
+check("signin.fill takes an openai step", signinParseCode(#"{"steps":[{"flow":"openai","username":"a"}]}"#) == nil)
+
+let chatHost = "chat.example.com"
+let signedOutChat = PageObservation(host: chatHost, marker: "button labelled Log in", opener: true)
+let chatDialog = PageObservation(host: chatHost, marker: "button labelled Continue with Google", username: "input[type=email]")
+let emailedCode = PageObservation(host: "auth.openai.com", code: "input[autocomplete=one-time-code]", passwordSwitch: true)
+let openaiPassword = PageObservation(host: "auth.openai.com", username: "input[type=email]", password: "input[type=password]")
+let openaiCode = PageObservation(host: "auth.openai.com", code: "input[autocomplete=one-time-code]")
+let signedInChat = PageObservation(host: chatHost)
+
+var chat = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
+check("openai: a signed-out site page opens the sign-in form", chat.next(signedOutChat, now: at(1)) == .open)
+chat.pressedOpener()
+check("openai: opens it once", chat.next(signedOutChat, now: at(1.5)) == .wait)
+check("openai: fills the email in the dialog", chat.next(chatDialog, now: at(2)) == .fill([.username]))
+chat.filled([.username], at: at(2))
+check("openai: leaves the emailed code for the password", chat.next(emailedCode, now: at(3)) == .usePassword)
+chat.switchedToPassword(at: at(3))
+check("openai: presses it once, then waits for the password page", chat.next(emailedCode, now: at(4)) == .wait)
+check("openai: fills the password, not the email again", chat.next(openaiPassword, now: at(5)) == .fill([.password]))
+chat.filled([.password], at: at(5))
+check("openai: then the authenticator's code", chat.next(openaiCode, now: at(6)) == .fill([.code]))
+chat.filled([.code], at: at(6))
+check("openai: back on the site, waits for it to settle", chat.next(signedInChat, now: at(7)) == .wait)
+check("openai: done once the site stays signed in",
+      chat.next(signedInChat, now: at(9)) == .finish(SigninOutcome(completed: ["openai"], stoppedAt: nil, alreadySignedIn: false)))
+
+var emailedOnly = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
+emailedOnly.filled([.username], at: at(1))
+let codeWithoutSwitch = PageObservation(host: "auth.openai.com", code: "input[autocomplete=one-time-code]")
+check("openai: never gives an emailed-code page 1Password's code", emailedOnly.next(codeWithoutSwitch, now: at(2)) == .wait
+      && emailedOnly.waitingReason == "waiting for you: enter the code the page sent by email")
+
+var stuckSwitch = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
+stuckSwitch.filled([.username], at: at(1))
+_ = stuckSwitch.next(emailedCode, now: at(2))
+stuckSwitch.switchedToPassword(at: at(2))
+check("openai: a password switch that never moves on stops after the stall", stuckSwitch.next(emailedCode, now: at(18))
+      == .finish(SigninOutcome(completed: [], stoppedAt: SigninStop(step: 0, flow: "openai",
+          reason: "the page didn't move on to the password from the openai emailed-code page"), alreadySignedIn: false)))
+
+var chatSignedIn = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
+check("openai: a site page without its sign-in button is given time to draw it", chatSignedIn.next(signedInChat, now: at(1)) == .wait
+      && chatSignedIn.next(signedInChat, now: at(3)) == .wait)
+check("openai: then counts as already signed in", chatSignedIn.next(signedInChat, now: at(6.5))
+      == .finish(SigninOutcome(completed: [], stoppedAt: nil, alreadySignedIn: true)))
+var lateButton = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
+_ = lateButton.next(signedInChat, now: at(1))
+check("openai: a sign-in button drawn late still opens the form", lateButton.next(signedOutChat, now: at(4)) == .open)
+check("a sign-in starting at openai on the site goes back to its start address",
+      SigninStart.reloadFirst(firstFlow: .openai, host: chatHost) && !SigninStart.reloadFirst(firstFlow: .openai, host: "auth.openai.com"))
+
 let signinReply = replyObject(Reply.ok(SigninData(completed: ["google"], stoppedAt: SigninStop(step: 1, flow: "okta", reason: "r"),
                                                   url: "https://example.okta.com/signin", alreadySignedIn: false)))?["data"] as? [String: Any]
 check("signin.fill replies completed, stopped_at, url and already_signed_in",

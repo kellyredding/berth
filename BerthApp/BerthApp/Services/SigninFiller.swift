@@ -63,6 +63,13 @@ final class SigninFiller: ObservableObject {
                 if await chooseMethod(method, flow: request.steps[run.index].flow, in: webView) {
                     run.choseMethod(at: Date())
                 }
+            case .open:
+                _ = await press("opener", flow: request.steps[run.index].flow, in: webView)
+                run.pressedOpener()
+            case .usePassword:
+                if await press("passwordSwitch", flow: request.steps[run.index].flow, in: webView) {
+                    run.switchedToPassword(at: Date())
+                }
             }
             try? await Task.sleep(nanoseconds: Self.poll)
         }
@@ -133,6 +140,15 @@ final class SigninFiller: ObservableObject {
         let result = await call(["op": "method", "spec": flow.spec.scriptArgument, "method": method], in: webView) as? [String: Any]
         let clicked = result?["clicked"] as? String
         Log.info("signin: \(flow.rawValue): verification method: \(clicked.map { "chose \($0)" } ?? "\(method) not found")")
+        return clicked != nil
+    }
+
+    /// Presses the flow's `opener` or `passwordSwitch` button; whether it was there.
+    private func press(_ button: String, flow: SigninFlow, in webView: WKWebView) async -> Bool {
+        let result = await call(["op": "press", "spec": flow.spec.scriptArgument, "button": button], in: webView) as? [String: Any]
+        let clicked = result?["clicked"] as? String
+        Log.info("signin: \(flow.rawValue): \(button == "opener" ? "opened the sign-in form" : "chose the password"): " +
+                 "\(clicked.map { "clicked \($0)" } ?? "no button to click")")
         return clicked != nil
     }
 

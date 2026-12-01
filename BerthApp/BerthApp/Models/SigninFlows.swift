@@ -1,6 +1,6 @@
 import Foundation
 
-// Everything `signin.fill` knows about Google's and Okta's sign-in pages: the
+// Everything `signin.fill` knows about Google's, Okta's and OpenAI's sign-in pages: the
 // selectors as data, and the step model that decides what to do with what a
 // page shows. When their markup changes, this file and SigninScript.swift are
 // the only places to look. No secret ever enters this model; it knows only
@@ -50,6 +50,20 @@ struct FlowSpec: Equatable {
     let methods: MethodSpec?
     /// Said while the flow waits on its own second factor.
     let waitingReason: String
+    /// Text of buttons whose showing marks a page as the flow's: a sign-in
+    /// that begins on the site's own pages, whose markup the flow cannot name.
+    var markerLabels: [String] = []
+    /// Text of a button that opens the sign-in form when no field shows.
+    var opener: [String] = []
+    /// Text of a button that leaves a code sent by email for the password.
+    var passwordSwitch: [String] = []
+    /// Whether a code asked for before the password is one the site sent by
+    /// email, which 1Password does not have, rather than the second factor.
+    var codeAfterPassword = false
+
+    /// A flow that opens its own form begins on the site's signed-out page,
+    /// which draws its sign-in button only after the page has loaded.
+    var startsOnSite: Bool { !opener.isEmpty }
 
     func field(_ field: SigninField) -> FieldSpec {
         switch field {
@@ -70,17 +84,21 @@ struct FlowSpec: Equatable {
         ]
         argument["chooser"] = chooser.map { ["attribute": $0.attribute, "labels": $0.labels] as [String: Any] } ?? NSNull()
         argument["methods"] = methods.map { ["buttons": $0.buttons] as [String: Any] } ?? NSNull()
+        argument["markerLabels"] = markerLabels
+        argument["opener"] = opener
+        argument["passwordSwitch"] = passwordSwitch
         return argument
     }
 }
 
-enum SigninFlow: String, Equatable {
-    case google, okta
+enum SigninFlow: String, Equatable, CaseIterable {
+    case google, okta, openai
 
     var spec: FlowSpec {
         switch self {
         case .google: return Self.googleSpec
         case .okta: return Self.oktaSpec
+        case .openai: return Self.openaiSpec
         }
     }
 
@@ -122,6 +140,32 @@ enum SigninFlow: String, Equatable {
         // Identity Engine's "Verify it's you with a security method" list.
         methods: MethodSpec(buttons: ["Select"]),
         waitingReason: "waiting for you: approve the Okta sign-in"
+    )
+
+    /// ChatGPT's: a "Log in" button on chatgpt.com opens a dialog for the
+    /// email, then auth.openai.com offers a code sent by email, a switch to the
+    /// password, and after the password the authenticator's code. The page
+    /// markup is not named; buttons are found by their text and fields by type.
+    static let openaiSpec = FlowSpec(
+        hosts: KeepList(["auth.openai.com"]),
+        markers: [],
+        username: FieldSpec(selectors: ["input[type=email]", "input[name=email]", "input[autocomplete=email]",
+                                        "input[autocomplete=username]", "input[name=username]"],
+                            submit: [], labels: ["Continue", "Next"]),
+        password: FieldSpec(selectors: ["input[type=password]", "input[name=password]"],
+                            submit: [], labels: ["Continue", "Log in", "Next"]),
+        code: FieldSpec(selectors: ["input[autocomplete=one-time-code]", "input[name=code]", "input[inputmode=numeric]"],
+                        submit: [], labels: ["Continue", "Verify", "Next"]),
+        // The password page also shows the email, which is filled already.
+        together: true,
+        chooser: nil,
+        methods: nil,
+        waitingReason: "waiting for you: finish OpenAI's verification in the app",
+        // The dialog may hide the page behind it, "Log in" included.
+        markerLabels: ["Log in", "Continue with Google", "Continue with password"],
+        opener: ["Log in"],
+        passwordSwitch: ["Continue with password"],
+        codeAfterPassword: true
     )
 }
 
@@ -186,7 +230,7 @@ struct SigninRequest: Equatable, CustomStringConvertible, CustomDebugStringConve
         for (index, item) in items.enumerated() {
             guard case .object(let step) = item else { return .failure(.badRequest("steps[\(index)] must be an object")) }
             guard case .string(let name)? = step["flow"], let flow = SigninFlow(rawValue: name) else {
-                return .failure(.badRequest("steps[\(index)].flow must be google or okta"))
+                return .failure(.badRequest("steps[\(index)].flow must be google, okta or openai"))
             }
             guard case .string(let username)? = step["username"], !username.isEmpty else {
                 return .failure(.badRequest("steps[\(index)].username must be a non-empty string"))
@@ -237,10 +281,14 @@ struct PageObservation: Equatable {
     var methods: Bool
     /// Whether that list has a row matching the step's method.
     var methodOffered: Bool
+    /// Whether the flow's button that opens the sign-in form shows.
+    var opener: Bool
+    /// Whether the flow's button leaving an emailed code for the password shows.
+    var passwordSwitch: Bool
 
     init(host: String?, loading: Bool = false, marker: String? = nil,
          username: String? = nil, password: String? = nil, code: String? = nil,
-         methods: Bool = false, methodOffered: Bool = false) {
+         methods: Bool = false, methodOffered: Bool = false, opener: Bool = false, passwordSwitch: Bool = false) {
         self.host = host
         self.loading = loading
         self.marker = marker
@@ -249,15 +297,19 @@ struct PageObservation: Equatable {
         self.code = code
         self.methods = methods
         self.methodOffered = methodOffered
+        self.opener = opener
+        self.passwordSwitch = passwordSwitch
     }
 
     /// The script's result, or nil when it is not one.
     init?(script result: Any?, loading: Bool) {
         guard let fields = result as? [String: Any] else { return nil }
         func text(_ key: String) -> String? { fields[key] as? String }
+        func flag(_ key: String) -> Bool { fields[key] as? Bool ?? false }
         self.init(host: text("host"), loading: loading, marker: text("marker"),
                   username: text("username"), password: text("password"), code: text("code"),
-                  methods: fields["methods"] as? Bool ?? false, methodOffered: fields["methodOffered"] as? Bool ?? false)
+                  methods: flag("methods"), methodOffered: flag("methodOffered"),
+                  opener: flag("opener"), passwordSwitch: flag("passwordSwitch"))
     }
 }
 
@@ -281,6 +333,10 @@ enum SigninDecision: Equatable {
     case choose
     /// Pick this verification method from a list of them.
     case chooseMethod(String)
+    /// Press the flow's button that opens the sign-in form.
+    case open
+    /// Press the flow's button that leaves an emailed code for the password.
+    case usePassword
     case finish(SigninOutcome)
 }
 
@@ -310,6 +366,10 @@ struct SigninRun {
     static let stall: TimeInterval = 15
     /// How long the page must stay off a flow before its step counts as done.
     static let settle: TimeInterval = 1.5
+    /// How long a flow that starts on the site's page waits for its sign-in
+    /// button before taking the site as signed in. Inferred, not measured:
+    /// longer than a page's scripts take to draw it.
+    static let siteSettle: TimeInterval = 5
 
     let steps: [Step]
     let siteHost: String?
@@ -323,6 +383,8 @@ struct SigninRun {
     private var sent: [SigninField: Date] = [:]
     private var chooserTried = false
     private var methodChosen: Date?
+    private var openerTried = false
+    private var passwordSwitchPressed: Date?
     private var awaySince: Date?
 
     init(steps: [Step], siteHost: String?, start: Date) {
@@ -346,6 +408,14 @@ struct SigninRun {
         methodChosen = now
     }
 
+    mutating func pressedOpener() {
+        openerTried = true
+    }
+
+    mutating func switchedToPassword(at now: Date) {
+        passwordSwitchPressed = now
+    }
+
     mutating func next(_ page: PageObservation?, now: Date) -> SigninDecision {
         guard index < steps.count else { return .finish(outcome(stop: nil)) }
         let step = steps[index]
@@ -361,13 +431,27 @@ struct SigninRun {
         awaySince = nil
         if arrived == nil { arrived = now }
 
+        if page.passwordSwitch && step.hasPassword && sent[.password] == nil && page.password == nil {
+            if let at = passwordSwitchPressed {
+                if now.timeIntervalSince(at) > Self.stall {
+                    return stop("the page didn't move on to the password from the \(name) emailed-code page")
+                }
+                return .wait
+            }
+            return .usePassword
+        }
+
         if page.code != nil {
-            if step.hasCode && sent[.code] == nil { return .fill([.code]) }
+            // A code asked for before the password is the site's own, sent by email.
+            let codeIsOurs = !spec.codeAfterPassword || sent[.password] != nil
+            if codeIsOurs && step.hasCode && sent[.code] == nil { return .fill([.code]) }
             if let at = sent[.code] {
                 if now.timeIntervalSince(at) > Self.stall { return stop("the page didn't accept the one-time code on the \(name) code step") }
                 return .wait
             }
-            waitingReason = "waiting for you: enter the one-time code (1Password has none for this item)"
+            waitingReason = codeIsOurs
+                ? "waiting for you: enter the one-time code (1Password has none for this item)"
+                : "waiting for you: enter the code the page sent by email"
             return .wait
         }
 
@@ -412,6 +496,7 @@ struct SigninRun {
         }
 
         if sent.isEmpty {
+            if page.opener && !openerTried { return .open }
             if spec.chooser != nil && !chooserTried { return .choose }
             if now.timeIntervalSince(arrived ?? now) > Self.arrival {
                 return stop("the page didn't match the \(name) username step: no username field")
@@ -438,7 +523,8 @@ struct SigninRun {
             return .wait
         }
         if awaySince == nil { awaySince = now }
-        guard now.timeIntervalSince(awaySince!) >= Self.settle else { return .wait }
+        let settle = !progressed && step.flow.spec.startsOnSite ? Self.siteSettle : Self.settle
+        guard now.timeIntervalSince(awaySince!) >= settle else { return .wait }
         if !progressed {
             // Already on the site: nothing to fill at the first step, and no
             // more to fill once an earlier step got it there.
@@ -451,6 +537,8 @@ struct SigninRun {
         sent = [:]
         chooserTried = false
         methodChosen = nil
+        openerTried = false
+        passwordSwitchPressed = nil
         awaySince = nil
         waitingReason = nil
         return index < steps.count ? .wait : .finish(outcome(stop: nil))

@@ -312,7 +312,7 @@ bundle identifier (`com.kellyredding.berth.mail`).
   the two share: groups, classes, `\d`, `\s`, quantifiers, anchors. A match
   whose group is empty, or no match, clears the badge.
 - **`signin`**: each login is a list of steps, run in order. A step is
-  `{"flow": "google" | "okta", "item": "op://VAULT/ITEM"}`, which signs in
+  `{"flow": "google" | "okta" | "openai", "item": "op://VAULT/ITEM"}`, which signs in
   with that 1Password item's username, password and one-time code, or
   `{"flow": "google", "email_from": "op://…"}`, which gives the Google page
   only the email (the item's username, or the field the reference names) so
@@ -371,8 +371,8 @@ result, writing nothing. Every problem is reported, not just the first.
   it`).
 - `notifications`, `launch_at_login`: `true` or `false`.
 - `signin`: an object whose keys match `[a-z0-9][a-z0-9-]*`. Each login is a
-  non-empty list of steps. A step is an object with `flow` (`google` or
-  `okta`), exactly one of `item` and `email_from`, and optionally `account`
+  non-empty list of steps. A step is an object with `flow` (`google`, `okta`
+  or `openai`), exactly one of `item` and `email_from`, and optionally `account`
   and `method`; `email_from` goes only with `google`, and a step must follow
   it; `method` goes only with `okta`, the only flow with a method list. An
   `item` is `op://VAULT/ITEM`; an `email_from` may add `/FIELD` or
@@ -485,7 +485,7 @@ value.
   sends no `password` or `code`, and a step whose item has no one-time code
   sends no `code`. `method` is the step's configured `method`, sent only
   when set; it is not a secret, and the log may name it. `login` (a string
-  or null) is only for the log. A step missing `flow` (`google` or `okta`)
+  or null) is only for the log. A step missing `flow` (`google`, `okta` or `openai`)
   or a non-empty `username`, with a `password`, `code` or `method` that is
   not a non-empty string, or with an unknown key, is `bad_request`, and the
   refusal never quotes a value.
@@ -506,6 +506,20 @@ value.
     none, it waits for the person to choose ("waiting for you: choose a
     verification method (the list has no METHOD)" or "(this step names
     none)"). With no list, the code page is filled as it appears.
+  - An `openai` step begins on the site's own signed-out page, which a
+    visible button labelled Log in, Continue with Google or Continue with
+    password marks as the flow's. It presses Log in once when no field
+    shows, fills the email in the dialog that opens, then on
+    `auth.openai.com` presses Continue with password rather than wait for
+    the code sent by email (stopping if that page is still there after
+    15 s), fills the password, and fills the item's one-time code on the
+    code page that follows. A code page shown before the password is the
+    emailed one and is never given the item's code ("waiting for you: enter
+    the code the page sent by email"). Fields are found by type and buttons
+    by their text, since the pages' markup is not named. On the site with
+    nothing filled and no sign-in button, it waits 5 s, not 1.5 s, before
+    replying `already_signed_in`, since the page draws the button after it
+    loads.
   - It replies once the sign-in finishes or stops, within 120 s, since a
     person may have to approve a push. `completed` lists the flows of the
     steps done, in order. `stopped_at` is null on success, else the

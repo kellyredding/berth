@@ -11,7 +11,7 @@ module Berth
     METHOD_MAX      = 64
     BUNDLE_PREFIX   = "com.kellyredding.berth."
     HANDLED_SCHEMES = ["mailto"]
-    FLOWS           = ["google", "okta"]
+    FLOWS           = ["google", "okta", "openai"]
 
     enum Source
       File

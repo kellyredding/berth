@@ -294,13 +294,22 @@ describe Berth::Config::Validator do
       SpecHelper.errors(signin(%({}))).should be_empty
     end
 
-    it "needs each step's flow to be google or okta" do
+    it "needs each step's flow to be google, okta or openai" do
       SpecHelper.errors(signin(%({"work": [{"flow": "saml", "item": "op://V/I"}]})))
-        .should eq([%(sites.mail.signin.work[0].flow: must be one of google, okta, got "saml")])
+        .should eq([%(sites.mail.signin.work[0].flow: must be one of google, okta, openai, got "saml")])
       SpecHelper.errors(signin(%({"work": [{"item": "op://V/I"}]})))
-        .should eq(["sites.mail.signin.work[0].flow: must be one of google, okta, got nothing"])
+        .should eq(["sites.mail.signin.work[0].flow: must be one of google, okta, openai, got nothing"])
       SpecHelper.errors(signin(%({"work": ["op://V/I"]})))
         .should eq([%(sites.mail.signin.work[0]: must be an object, got "op://V/I")])
+    end
+
+    it "reads an openai step, which signs in with an item and chooses no method" do
+      mail = SpecHelper.validate(signin(%({"personal": [{"flow": "openai", "item": "op://Personal/Example AI"}]}))).model!.site!("mail")
+      mail.signin["personal"].should eq([Berth::Config::Step.new("openai", "op://Personal/Example AI", nil)])
+      SpecHelper.errors(signin(%({"me": [{"flow": "openai", "email_from": "op://V/I"}, {"flow": "okta", "item": "op://V/I"}]})))
+        .should eq(["sites.mail.signin.me[0].email_from: only a google step can give only the email"])
+      SpecHelper.errors(signin(%({"me": [{"flow": "openai", "item": "op://V/I", "method": "Example"}]})))
+        .should eq(["sites.mail.signin.me[0].method: only an okta step chooses a verification method; Okta alone lists them"])
     end
 
     it "needs exactly one of item and email_from, with email_from only for google" do
