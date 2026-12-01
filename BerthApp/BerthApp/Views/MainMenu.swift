@@ -96,8 +96,10 @@ enum MainMenu {
         menu.addItem(zoomInEquals)
         menu.addItem(item("Zoom Out", #selector(BrowserWindowController.zoomOutPage(_:)), "-"))
         menu.addItem(.separator())
-        menu.addItem(item("Copy Link to Page", #selector(BrowserWindowController.copyPageLink(_:)), "c", [.command, .shift]))
-        menu.addItem(item("Open in Browser", #selector(BrowserWindowController.openInBrowser(_:)), "o", [.command, .shift]))
+        // ⌥⌘, not ⇧⌘: a menu key is matched before the page, and sites take
+        // ⇧⌘ for their own (ChatGPT's ⇧⌘C copies a reply, ⇧⌘O starts a chat).
+        menu.addItem(item("Copy Link to Page", #selector(BrowserWindowController.copyPageLink(_:)), "c", [.command, .option]))
+        menu.addItem(item("Open in Browser", #selector(BrowserWindowController.openInBrowser(_:)), "o", [.command, .option]))
         return menu
     }
 
