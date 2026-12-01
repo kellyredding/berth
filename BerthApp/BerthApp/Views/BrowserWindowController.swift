@@ -446,6 +446,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
         if role == .popup { window?.close() }
     }
 
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        let allowed = MediaPolicy.allows(scheme: origin.protocol, host: origin.host, keep: model.keep)
+        let what = type == .microphone ? "microphone" : type == .camera ? "camera" : "camera and microphone"
+        Log.info("\(what) for \(origin.host): \(allowed ? "passed to macOS" : "refused, not a kept https host")")
+        decisionHandler(allowed ? .grant : .deny)
+    }
+
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
         guard let window else {

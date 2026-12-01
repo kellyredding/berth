@@ -626,6 +626,16 @@ check("openai: a sign-in button drawn late still opens the form", lateButton.nex
 check("a sign-in starting at openai on the site goes back to its start address",
       SigninStart.reloadFirst(firstFlow: .openai, host: chatHost) && !SigninStart.reloadFirst(firstFlow: .openai, host: "auth.openai.com"))
 
+let chatKeep = KeepList(["chat.example.com", "*.example.org"])
+check("media: the site's own https page goes on to macOS",
+      MediaPolicy.allows(scheme: "https", host: "chat.example.com", keep: chatKeep)
+        && MediaPolicy.allows(scheme: "HTTPS", host: "sub.example.org", keep: chatKeep))
+check("media: another host, plain http, or no host is refused",
+      !MediaPolicy.allows(scheme: "https", host: "ads.example.net", keep: chatKeep)
+        && !MediaPolicy.allows(scheme: "http", host: "chat.example.com", keep: chatKeep)
+        && !MediaPolicy.allows(scheme: "https", host: nil, keep: chatKeep)
+        && !MediaPolicy.allows(scheme: nil, host: "chat.example.com", keep: chatKeep))
+
 let signinReply = replyObject(Reply.ok(SigninData(completed: ["google"], stoppedAt: SigninStop(step: 1, flow: "okta", reason: "r"),
                                                   url: "https://example.okta.com/signin", alreadySignedIn: false)))?["data"] as? [String: Any]
 check("signin.fill replies completed, stopped_at, url and already_signed_in",

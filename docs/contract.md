@@ -677,6 +677,18 @@ view has no `window.Notification`, so a site app whose site sets
   NAME the default email app", which asks macOS to make this app the
   default; macOS asks the person to confirm.
 
+## Microphone and camera
+
+A page asking for the microphone or camera (`getUserMedia`, such as a
+site's voice mode) asks the app first. The app grants the request when it
+comes from an `https` origin whose host `keep` matches, and refuses any
+other, a frame from another host included. A granted request then goes to
+macOS, which asks the person once per app ("ChatGPT would like to access
+the microphone", with the template's `NSMicrophoneUsageDescription` or
+`NSCameraUsageDescription`) and remembers the answer for that app's
+signature, so a rebuild keeps it. The log names the device, the host and
+the decision. The rule lives in `BerthApp/BerthApp/Models/MediaPolicy.swift`.
+
 ## CLI exit codes
 
 | Code | Meaning |
