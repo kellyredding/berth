@@ -19,9 +19,10 @@ import Foundation
 ///   `{filled: [{field, selector}], submitted, missing}`.
 /// - `choose`: on an account chooser, clicks `request.identifier`'s entry or
 ///   the button to use another account; returns `{clicked}`.
-/// - `method`: clicks the button on the first row of a method list whose
-///   text holds `request.method`, ignoring case and spacing; returns
-///   `{clicked}`.
+/// - `method`: on a list to choose from, clicks the entry for
+///   `request.method`, ignoring case and spacing: the button on the first row
+///   whose text holds it, or, for a list shown by a heading, the element
+///   whose own text it is; returns `{clicked}`.
 ///
 /// Its results carry selectors, never values.
 enum SigninScript {
@@ -140,6 +141,34 @@ enum SigninScript {
         return rows.find(function (row) { return row.text.indexOf(wanted) >= 0; }) || null;
       }
 
+      // The innermost visible element whose own text is one of `texts`.
+      function findText(texts) {
+        const wanted = texts.map(words).filter(function (text) { return text.length > 0; });
+        if (!wanted.length || !document.body) return null;
+        let best = null;
+        for (const node of document.body.querySelectorAll("*")) {
+          if (wanted.indexOf(words(node.textContent)) < 0 || !visible(node)) continue;
+          if (!best || best.contains(node)) best = node;
+        }
+        return best;
+      }
+
+      // Whether a list to choose from shows, and the entry for `method`:
+      // rows found by their buttons' text, or a heading over entries whose
+      // own text is their name. A click on the name reaches its row.
+      function choiceList(methods, method) {
+        if (methods.buttons.length) {
+          const rows = methodRows(methods);
+          const shown = rows.length > 1;
+          const row = shown ? methodRow(rows, method) : null;
+          return { shown: shown, target: row ? row.button : null };
+        }
+        if (!findText(methods.headings)) return { shown: false, target: null };
+        const entry = method ? findText([method]) : null;
+        if (!entry) return { shown: true, target: null };
+        return { shown: true, target: entry.closest("button, a, [role=button], [role=link], [role=option], [role=menuitem]") || entry };
+      }
+
       function pause(milliseconds) {
         return new Promise(function (resolve) { setTimeout(resolve, milliseconds); });
       }
@@ -167,9 +196,9 @@ enum SigninScript {
         result.methods = false;
         result.methodOffered = false;
         if (spec.methods) {
-          const rows = methodRows(spec.methods);
-          result.methods = rows.length > 1;
-          result.methodOffered = result.methods && methodRow(rows, request.method) !== null;
+          const list = choiceList(spec.methods, request.method);
+          result.methods = list.shown;
+          result.methodOffered = list.target !== null;
         }
         return result;
       }
@@ -184,9 +213,9 @@ enum SigninScript {
 
       if (request.op === "method") {
         if (!spec.methods) return { clicked: null };
-        const row = methodRow(methodRows(spec.methods), request.method);
-        if (!row) return { clicked: null };
-        row.button.click();
+        const list = choiceList(spec.methods, request.method);
+        if (!list.target) return { clicked: null };
+        list.target.click();
         return { clicked: request.method };
       }
 

@@ -32,8 +32,9 @@ module Berth
                                    or {"flow": "google", "email_from": "op://…"}, with
                                    "account": "example.1password.com" (or an ID)
                                    when the item is not in op's default account, and
-                                   for okta, "method": "TEXT" to choose the row of
-                                   Okta's verification method list holding TEXT
+                                   "method": "TEXT" to choose TEXT when the sign-in
+                                   lists them: Okta's verification method, or
+                                   OpenAI's workspace
           --remove-login NAME      Remove a sign-in login
 
         SITE is lowercase letters, digits and hyphens, and names the app's

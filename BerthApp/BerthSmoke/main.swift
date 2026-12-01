@@ -454,9 +454,9 @@ check("okta: a password still showing after the stall stops",
             reason: "the page didn't accept the password on the okta password step"), alreadySignedIn: false)))
 
 check("okta: a method list is rows with a Select button, naming no method; google has none",
-      okta.methods == MethodSpec(buttons: ["Select"]) && google.methods == nil)
-check("the script gets the method list's buttons as data",
-      okta.scriptArgument["methods"] as? [String: [String]] == ["buttons": ["Select"]]
+      okta.methods == MethodSpec(buttons: ["Select"]) && okta.methods?.noun == "verification method" && google.methods == nil)
+check("the script gets the method list's buttons and headings as data",
+      okta.scriptArgument["methods"] as? [String: [String]] == ["buttons": ["Select"], "headings": []]
         && google.scriptArgument["methods"] is NSNull)
 func methodList(offered: Bool) -> PageObservation {
     PageObservation(host: "example.okta.com", marker: "#okta-sign-in", methods: true, methodOffered: offered)
@@ -600,6 +600,44 @@ chat.filled([.code], at: at(6))
 check("openai: back on the site, waits for it to settle", chat.next(signedInChat, now: at(7)) == .wait)
 check("openai: done once the site stays signed in",
       chat.next(signedInChat, now: at(9)) == .finish(SigninOutcome(completed: ["openai"], stoppedAt: nil, alreadySignedIn: false)))
+
+check("openai: a workspace list is found by its heading, not by row buttons",
+      openai.methods == MethodSpec(buttons: [], headings: ["Choose a workspace"], noun: "workspace"))
+func workspaceRun(_ workspace: String?) -> SigninRun {
+    var run = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true, method: workspace)],
+                        siteHost: chatHost, start: t0)
+    run.filled([.username], at: at(1))
+    run.filled([.password], at: at(2))
+    run.filled([.code], at: at(3))
+    return run
+}
+func workspaces(offered: Bool) -> PageObservation {
+    PageObservation(host: "auth.openai.com", methods: true, methodOffered: offered)
+}
+var team = workspaceRun("Example Workspace")
+check("openai: a workspace list offering the step's workspace chooses it",
+      team.next(workspaces(offered: true), now: at(4)) == .chooseMethod("Example Workspace"))
+team.choseMethod(at: at(4))
+check("openai: chooses it once, then waits for the site", team.next(workspaces(offered: true), now: at(5)) == .wait)
+check("openai: then counts the sign-in done on the site", team.next(signedInChat, now: at(6)) == .wait
+      && team.next(signedInChat, now: at(8)) == .finish(SigninOutcome(completed: ["openai"], stoppedAt: nil, alreadySignedIn: false)))
+var noWorkspace = workspaceRun(nil)
+check("openai: a step naming no workspace leaves the list to the person", noWorkspace.next(workspaces(offered: false), now: at(4)) == .wait
+      && noWorkspace.waitingReason == "waiting for you: choose a workspace (this step names none)")
+var otherWorkspace = workspaceRun("Example Workspace")
+check("openai: a list without the step's workspace waits for the person",
+      otherWorkspace.next(workspaces(offered: false), now: at(4)) == .wait
+        && otherWorkspace.waitingReason == "waiting for you: choose a workspace (the list has no Example Workspace)")
+var stuckWorkspace = workspaceRun("Example Workspace")
+_ = stuckWorkspace.next(workspaces(offered: true), now: at(4))
+stuckWorkspace.choseMethod(at: at(4))
+check("openai: a workspace list that never moves on stops after the stall", stuckWorkspace.next(workspaces(offered: true), now: at(20))
+      == .finish(SigninOutcome(completed: [], stoppedAt: SigninStop(step: 0, flow: "openai",
+          reason: "the page didn't move on from the openai workspace list"), alreadySignedIn: false)))
+var noList = workspaceRun("Example Workspace")
+check("openai: an account in one workspace never sees the list, and finishes on the site",
+      noList.next(signedInChat, now: at(4)) == .wait && noList.next(signedInChat, now: at(6))
+        == .finish(SigninOutcome(completed: ["openai"], stoppedAt: nil, alreadySignedIn: false)))
 
 var emailedOnly = SigninRun(steps: [.init(flow: .openai, hasPassword: true, hasCode: true)], siteHost: chatHost, start: t0)
 emailedOnly.filled([.username], at: at(1))

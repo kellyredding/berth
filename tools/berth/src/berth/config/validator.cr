@@ -380,12 +380,13 @@ module Berth
         return nil if value.nil?
         text = value.as_s?
         unless text && !text.strip.empty? && text.size <= METHOD_MAX
-          error("#{where}: must be the text of a verification method in Okta's list, " \
-                "1 to #{METHOD_MAX} characters, got #{show(value)}")
+          error("#{where}: must be the text of an entry in the sign-in's list (Okta's verification " \
+                "method, OpenAI's workspace), 1 to #{METHOD_MAX} characters, got #{show(value)}")
           return nil
         end
-        if flow && flow != "okta"
-          error("#{where}: only an okta step chooses a verification method; Okta alone lists them")
+        if flow && !METHOD_FLOWS.includes?(flow)
+          error("#{where}: only an okta or openai step chooses from a list " \
+                "(a verification method, a workspace)")
           return nil
         end
         text

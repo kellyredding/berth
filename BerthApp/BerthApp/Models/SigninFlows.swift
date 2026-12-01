@@ -27,12 +27,18 @@ struct ChooserSpec: Equatable {
     let labels: [String]
 }
 
-/// A list of verification methods, each a row with its own button. The row
-/// is found from the button, so no markup beyond the button's text is assumed.
-/// Which method to choose is the step's, from the person's config.
+/// A list the sign-in asks the person to choose from: Okta's verification
+/// methods, OpenAI's workspaces. Which entry to choose is the step's
+/// `method`, from the person's config; no markup beyond text is assumed.
 struct MethodSpec: Equatable {
-    /// Text of the button on each method's row.
+    /// Text of the button on each row, which finds the rows (Okta's Select);
+    /// the chosen row is the one whose text holds the step's method.
     let buttons: [String]
+    /// With no buttons: text of a heading that shows the list. The chosen
+    /// entry is the element whose own text is the step's method.
+    var headings: [String] = []
+    /// What one entry is, for what the sign-in bar says.
+    var noun = "verification method"
 }
 
 struct FlowSpec: Equatable {
@@ -83,7 +89,7 @@ struct FlowSpec: Equatable {
             "fields": Dictionary(uniqueKeysWithValues: SigninField.allCases.map { ($0.rawValue, fieldArgument(field($0))) }),
         ]
         argument["chooser"] = chooser.map { ["attribute": $0.attribute, "labels": $0.labels] as [String: Any] } ?? NSNull()
-        argument["methods"] = methods.map { ["buttons": $0.buttons] as [String: Any] } ?? NSNull()
+        argument["methods"] = methods.map { ["buttons": $0.buttons, "headings": $0.headings] as [String: Any] } ?? NSNull()
         argument["markerLabels"] = markerLabels
         argument["opener"] = opener
         argument["passwordSwitch"] = passwordSwitch
@@ -159,7 +165,8 @@ enum SigninFlow: String, Equatable, CaseIterable {
         // The password page also shows the email, which is filled already.
         together: true,
         chooser: nil,
-        methods: nil,
+        // Shown after the code only to an account in more than one workspace.
+        methods: MethodSpec(buttons: [], headings: ["Choose a workspace"], noun: "workspace"),
         waitingReason: "waiting for you: finish OpenAI's verification in the app",
         // The dialog may hide the page behind it, "Log in" included.
         markerLabels: ["Log in", "Continue with Google", "Continue with password"],
@@ -456,18 +463,19 @@ struct SigninRun {
         }
 
         if page.methods && page.username == nil && page.password == nil {
+            let noun = spec.methods?.noun ?? "verification method"
             if let at = methodChosen {
                 if now.timeIntervalSince(at) > Self.stall {
-                    return stop("the page didn't move on from the \(name) verification method list")
+                    return stop("the page didn't move on from the \(name) \(noun) list")
                 }
                 return .wait
             }
             guard let method = step.method else {
-                waitingReason = "waiting for you: choose a verification method (this step names none)"
+                waitingReason = "waiting for you: choose a \(noun) (this step names none)"
                 return .wait
             }
             guard page.methodOffered else {
-                waitingReason = "waiting for you: choose a verification method (the list has no \(method))"
+                waitingReason = "waiting for you: choose a \(noun) (the list has no \(method))"
                 return .wait
             }
             waitingReason = nil

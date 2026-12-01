@@ -303,13 +303,17 @@ describe Berth::Config::Validator do
         .should eq([%(sites.mail.signin.work[0]: must be an object, got "op://V/I")])
     end
 
-    it "reads an openai step, which signs in with an item and chooses no method" do
-      mail = SpecHelper.validate(signin(%({"personal": [{"flow": "openai", "item": "op://Personal/Example AI"}]}))).model!.site!("mail")
+    it "reads an openai step, which signs in with an item and may name its workspace" do
+      mail = SpecHelper.validate(signin(<<-JSON)).model!.site!("mail")
+        {
+          "personal": [{"flow": "openai", "item": "op://Personal/Example AI"}],
+          "work": [{"flow": "openai", "item": "op://Work/Example AI", "method": "Example Workspace"}]
+        }
+        JSON
       mail.signin["personal"].should eq([Berth::Config::Step.new("openai", "op://Personal/Example AI", nil)])
+      mail.signin["work"].should eq([Berth::Config::Step.new("openai", "op://Work/Example AI", nil, nil, "Example Workspace")])
       SpecHelper.errors(signin(%({"me": [{"flow": "openai", "email_from": "op://V/I"}, {"flow": "okta", "item": "op://V/I"}]})))
         .should eq(["sites.mail.signin.me[0].email_from: only a google step can give only the email"])
-      SpecHelper.errors(signin(%({"me": [{"flow": "openai", "item": "op://V/I", "method": "Example"}]})))
-        .should eq(["sites.mail.signin.me[0].method: only an okta step chooses a verification method; Okta alone lists them"])
     end
 
     it "needs exactly one of item and email_from, with email_from only for google" do
@@ -396,17 +400,19 @@ describe Berth::Config::Validator do
       [JSON::Any.new(""), JSON::Any.new("   "), JSON::Any.new("m" * 65), JSON::Any.new(7_i64), JSON::Any.new(true),
        JSON.parse(%(["Example Authenticator"]))].each do |method|
         SpecHelper.errors(signin(%({"me": [{"flow": "okta", "item": "op://V/I", "method": #{method.to_json}}]})))
-          .should eq(["sites.mail.signin.me[0].method: must be the text of a verification method in Okta's list, " \
-                      "1 to 64 characters, got #{method.to_json}"]), method.to_json
+          .should eq(["sites.mail.signin.me[0].method: must be the text of an entry in the sign-in's list (Okta's " \
+                      "verification method, OpenAI's workspace), 1 to 64 characters, got #{method.to_json}"]), method.to_json
       end
     end
 
-    it "refuses a method on a google step, since only Okta lists methods" do
+    it "refuses a method on a google step, since Google lists none to choose from" do
+      refusal = "sites.mail.signin.me[0].method: only an okta or openai step chooses from a list " \
+                "(a verification method, a workspace)"
       SpecHelper.errors(signin(%({"me": [{"flow": "google", "item": "op://V/I", "method": "Example Authenticator"}]})))
-        .should eq(["sites.mail.signin.me[0].method: only an okta step chooses a verification method; Okta alone lists them"])
+        .should eq([refusal])
       SpecHelper.errors(signin(%({"me": [{"flow": "google", "email_from": "op://V/I", "method": "Example Authenticator"},
                                          {"flow": "okta", "item": "op://V/I"}]})))
-        .should eq(["sites.mail.signin.me[0].method: only an okta step chooses a verification method; Okta alone lists them"])
+        .should eq([refusal])
     end
   end
 end

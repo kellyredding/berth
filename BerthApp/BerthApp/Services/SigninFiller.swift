@@ -139,7 +139,8 @@ final class SigninFiller: ObservableObject {
     private func chooseMethod(_ method: String, flow: SigninFlow, in webView: WKWebView) async -> Bool {
         let result = await call(["op": "method", "spec": flow.spec.scriptArgument, "method": method], in: webView) as? [String: Any]
         let clicked = result?["clicked"] as? String
-        Log.info("signin: \(flow.rawValue): verification method: \(clicked.map { "chose \($0)" } ?? "\(method) not found")")
+        let noun = flow.spec.methods?.noun ?? "verification method"
+        Log.info("signin: \(flow.rawValue): \(noun): \(clicked.map { "chose \($0)" } ?? "\(method) not found")")
         return clicked != nil
     }
 

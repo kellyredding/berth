@@ -324,7 +324,10 @@ bundle identifier (`com.kellyredding.berth.mail`).
   Okta shows its list of them ("Verify it's you with a security method"):
   text matched, ignoring case and runs of spaces, as part of a row's text,
   such as the one the item's one-time code answers. Which methods a list
-  offers depends on the person's Okta, so Berth names none itself.
+  offers depends on the person's Okta, so Berth names none itself. An
+  `openai` step may add `"method"` too: the workspace to choose when OpenAI
+  asks an account in more than one to "Choose a workspace", matched against
+  an entry's whole name, ignoring case and runs of spaces.
   `berth signin SITE` uses the only login, and `--account NAME` picks one
   when there are several.
 
@@ -374,7 +377,8 @@ result, writing nothing. Every problem is reported, not just the first.
   non-empty list of steps. A step is an object with `flow` (`google`, `okta`
   or `openai`), exactly one of `item` and `email_from`, and optionally `account`
   and `method`; `email_from` goes only with `google`, and a step must follow
-  it; `method` goes only with `okta`, the only flow with a method list. An
+  it; `method` goes only with `okta` and `openai`, the flows with a list to
+  choose from. An
   `item` is `op://VAULT/ITEM`; an `email_from` may add `/FIELD` or
   `/SECTION/FIELD`; no part is empty. An `account` is letters, digits, dots
   and hyphens, starting and ending with a letter or digit, at most 128
@@ -513,7 +517,11 @@ value.
     `auth.openai.com` presses Continue with password rather than wait for
     the code sent by email (stopping if that page is still there after
     15 s), fills the password, and fills the item's one-time code on the
-    code page that follows. A code page shown before the password is the
+    code page that follows. An account in more than one workspace then sees
+    "Choose a workspace": the app clicks the entry whose name is the step's
+    `method` once, waiting for the person when the step names none or the
+    list lacks it ("waiting for you: choose a workspace (the list has no
+    NAME)"), and stopping if the list is still there after 15 s. A code page shown before the password is the
     emailed one and is never given the item's code ("waiting for you: enter
     the code the page sent by email"). Fields are found by type and buttons
     by their text, since the pages' markup is not named. On the site with

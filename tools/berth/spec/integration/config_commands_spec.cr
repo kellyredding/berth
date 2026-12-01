@@ -243,9 +243,9 @@ describe "berth sites" do
         ["sites", "set", "mail", "--login", "work", "--steps",
          %([{"flow": "okta", "item": "op://Work/SSO", "account": "https://example.1password.com"}])] => "must be a 1Password account",
         ["sites", "set", "mail", "--login", "work", "--steps",
-         %([{"flow": "okta", "item": "op://Work/SSO", "method": ""}])] => "must be the text of a verification method",
+         %([{"flow": "okta", "item": "op://Work/SSO", "method": ""}])] => "must be the text of an entry in the sign-in's list",
         ["sites", "set", "mail", "--login", "work", "--steps",
-         %([{"flow": "google", "item": "op://Work/SSO", "method": "Example Authenticator"}])] => "only an okta step chooses",
+         %([{"flow": "google", "item": "op://Work/SSO", "method": "Example Authenticator"}])] => "only an okta or openai step chooses",
       }.each do |args, message|
         result = SpecHelper.run(sandbox, args)
         result.exit_code.should eq(1), "#{args.join(" ")} exited #{result.exit_code}: #{result.stderr}"

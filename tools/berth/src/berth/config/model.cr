@@ -12,6 +12,7 @@ module Berth
     BUNDLE_PREFIX   = "com.kellyredding.berth."
     HANDLED_SCHEMES = ["mailto"]
     FLOWS           = ["google", "okta", "openai"]
+    METHOD_FLOWS    = ["okta", "openai"]
 
     enum Source
       File
@@ -25,8 +26,8 @@ module Berth
     # One step of a sign-in: a 1Password item signed in with `flow`, or for
     # `google` only, an item whose username is handed to the page as the email.
     # `account` names the 1Password account holding it, when there are several.
-    # `method`, for `okta` only, is the text of the verification method to
-    # choose when Okta lists them.
+    # `method`, for `okta` and `openai`, is the entry to choose when the
+    # sign-in lists them: Okta's verification method, OpenAI's workspace.
     record Step, flow : String, item : String?, email_from : String?, account : String? = nil, method : String? = nil
 
     record Site,
