@@ -14,5 +14,8 @@ end
 # Specs require this file to reach the library without running the program;
 # integration specs run the built binary instead.
 unless ENV.has_key?("BERTH_SKIP_CLI")
+  # Crystal makes an inherited stdin pipe non-blocking, and the flag is shared:
+  # a shell `while read` loop calling this would then fail its next read.
+  IO::FileDescriptor.set_blocking(STDIN.fd, true)
   Berth::CLI.run(ARGV)
 end
