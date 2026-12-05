@@ -1,5 +1,5 @@
 name: berth
-version: 0.1.2
+version: 0.1.3
 description: |
   Command-line client for Berth: reads and writes the sites config that turns
   web pages into standalone Mac apps, and builds and drives those apps.
