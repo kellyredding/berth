@@ -547,6 +547,33 @@ check("a remembered account: then google counts as done and okta takes over",
 check("a remembered account: okta's page is filled next", remembered.next(oktaPage(username: true, password: true), now: at(5))
       == .fill([.username, .password]))
 
+var straightToOkta = SigninRun(steps: [.init(flow: .google, hasPassword: false, hasCode: false),
+                                       .init(flow: .okta, hasPassword: true, hasCode: true)], siteHost: "mail.example.com", start: t0)
+check("sent straight to okta: google is passed over at once", straightToOkta.next(oktaThroughGoogle, now: at(1)) == .wait
+      && straightToOkta.currentFlow == .okta && straightToOkta.skipped == ["google"] && straightToOkta.completed.isEmpty)
+check("sent straight to okta: okta's page is filled", straightToOkta.next(oktaPage(username: true, password: true), now: at(1.4))
+      == .fill([.username, .password]))
+straightToOkta.filled([.username, .password], at: at(1.4))
+_ = straightToOkta.next(inbox, now: at(3))
+check("sent straight to okta: only okta is completed", straightToOkta.next(inbox, now: at(5))
+      == .finish(SigninOutcome(completed: ["okta"], stoppedAt: nil, alreadySignedIn: false)))
+
+var customDomain = SigninRun(steps: [.init(flow: .google, hasPassword: false, hasCode: false),
+                                     .init(flow: .okta, hasPassword: true, hasCode: false)], siteHost: "mail.example.com", start: t0)
+check("a later step's page on another host is known by its markers",
+      customDomain.next({ var page = PageObservation(host: "sso.example.net"); page.laterMarkers = [.okta]; return page }(), now: at(1))
+        == .wait && customDomain.currentFlow == .okta)
+
+let startOnSignin = KeepList(["calendar.example.com", "accounts.google.com", "*.okta.com"])
+var autoSSO = SigninRun(steps: [.init(flow: .google, hasPassword: false, hasCode: false),
+                                .init(flow: .okta, hasPassword: true, hasCode: false)],
+                        siteHost: "accounts.google.com", keep: startOnSignin, start: t0)
+_ = autoSSO.next(oktaThroughGoogle, now: at(1))
+let calendarPage = PageObservation(host: "calendar.example.com")
+check("a start address on a sign-in host: a kept host no flow lists is the site",
+      autoSSO.next(calendarPage, now: at(2)) == .wait
+        && autoSSO.next(calendarPage, now: at(4)) == .finish(SigninOutcome(completed: [], stoppedAt: nil, alreadySignedIn: true)))
+
 var skipped = SigninRun(steps: [.init(flow: .google, hasPassword: false, hasCode: false),
                                 .init(flow: .okta, hasPassword: true, hasCode: false)], siteHost: "mail.example.com", start: t0)
 _ = skipped.next(googlePage((true, false, false)), now: at(1))

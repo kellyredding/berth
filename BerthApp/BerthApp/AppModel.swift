@@ -391,7 +391,7 @@ final class AppModel: ObservableObject {
         Log.info("signin: filling \(request)")
         let filler = SigninFiller(webView: mainWindow.webView)
         let progress = filler.$progress.compactMap { $0 }.sink { [weak self] in self?.signinBar.progressed($0) }
-        let data = await filler.run(request, siteHost: config.url.host)
+        let data = await filler.run(request, siteHost: config.url.host, keep: config.keep)
         progress.cancel()
         if data.alreadySignedIn {
             Log.info("signin: signed in already; nothing to do")

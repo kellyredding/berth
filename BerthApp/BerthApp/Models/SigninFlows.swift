@@ -292,6 +292,9 @@ struct PageObservation: Equatable {
     var opener: Bool
     /// Whether the flow's button leaving an emailed code for the password shows.
     var passwordSwitch: Bool
+    /// Later steps' flows whose markers the page shows; looked for only while
+    /// the page is away from the current step's flow.
+    var laterMarkers: [SigninFlow] = []
 
     init(host: String?, loading: Bool = false, marker: String? = nil,
          username: String? = nil, password: String? = nil, code: String? = nil,
@@ -380,9 +383,14 @@ struct SigninRun {
 
     let steps: [Step]
     let siteHost: String?
+    /// A kept host no flow lists is the site too: a start address can sit on
+    /// a sign-in host.
+    let keep: KeepList
     let deadline: Date
     private(set) var index = 0
     private(set) var completed: [String] = []
+    /// Steps passed over because a later step's page showed first.
+    private(set) var skipped: [String] = []
     /// Why it is waiting on the person at the screen, if it is.
     private(set) var waitingReason: String?
     private var stepStarted: Date
@@ -394,14 +402,17 @@ struct SigninRun {
     private var passwordSwitchPressed: Date?
     private var awaySince: Date?
 
-    init(steps: [Step], siteHost: String?, start: Date) {
+    init(steps: [Step], siteHost: String?, keep: KeepList = KeepList([]), start: Date) {
         self.steps = steps
         self.siteHost = siteHost?.lowercased()
+        self.keep = keep
         deadline = start.addingTimeInterval(Self.timeout)
         stepStarted = start
     }
 
     var currentFlow: SigninFlow? { index < steps.count ? steps[index].flow : nil }
+
+    var laterFlows: [SigninFlow] { index + 1 < steps.count ? steps[(index + 1)...].map(\.flow) : [] }
 
     mutating func filled(_ fields: [SigninField], at now: Date) {
         for field in fields { sent[field] = now }
@@ -519,10 +530,17 @@ struct SigninRun {
 
     /// The page is not the current step's flow.
     private mutating func away(_ page: PageObservation, step: Step, now: Date) -> SigninDecision {
-        let onSite = siteHost != nil && page.host?.lowercased() == siteHost
+        let onSite = (siteHost != nil && page.host?.lowercased() == siteHost) || isSite(page.host)
         // Picking a remembered account can carry the page straight on to the
         // next flow without a field ever being filled.
         let progressed = !sent.isEmpty || chooserTried
+        // An identity provider that remembers the account can send the page
+        // past this step's own sign-in, straight to a later step's.
+        if !progressed, let later = laterStep(showing: page) {
+            skipped.append(contentsOf: steps[index..<later].map(\.flow.rawValue))
+            advance(to: later, now: now)
+            return .wait
+        }
         if !progressed && !onSite {
             awaySince = nil
             if now.timeIntervalSince(stepStarted) > Self.arrival {
@@ -539,7 +557,22 @@ struct SigninRun {
             return .finish(outcome(stop: nil, alreadySignedIn: completed.isEmpty))
         }
         completed.append(step.flow.rawValue)
-        index += 1
+        advance(to: index + 1, now: now)
+        return index < steps.count ? .wait : .finish(outcome(stop: nil))
+    }
+
+    private func laterStep(showing page: PageObservation) -> Int? {
+        steps.indices.dropFirst(index + 1).first { later in
+            steps[later].flow.spec.hosts.keeps(host: page.host) || page.laterMarkers.contains(steps[later].flow)
+        }
+    }
+
+    private func isSite(_ host: String?) -> Bool {
+        keep.keeps(host: host) && !SigninFlow.allCases.contains { $0.spec.hosts.keeps(host: host) }
+    }
+
+    private mutating func advance(to next: Int, now: Date) {
+        index = next
         stepStarted = now
         arrived = nil
         sent = [:]
@@ -549,7 +582,6 @@ struct SigninRun {
         passwordSwitchPressed = nil
         awaySince = nil
         waitingReason = nil
-        return index < steps.count ? .wait : .finish(outcome(stop: nil))
     }
 
     private func stop(_ reason: String) -> SigninDecision {

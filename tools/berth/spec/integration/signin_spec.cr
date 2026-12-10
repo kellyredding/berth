@@ -232,7 +232,7 @@ describe "berth signin" do
     end
   end
 
-  it "says when there was nothing to do, or a later step was not needed" do
+  it "says when there was nothing to do, or a step was not needed" do
     SpecHelper.sandbox do |sandbox|
       sandbox.write_config(CONFIG)
       SpecHelper.with_app(sandbox, "mail", {"status" => STATUS, "signin.fill" => filled([] of String, already: true)}) do
@@ -243,6 +243,10 @@ describe "berth signin" do
       SpecHelper.with_app(sandbox, "mail", {"status" => STATUS, "signin.fill" => filled(["google"])}) do
         result = SpecHelper.run_live(sandbox, ["signin", "mail", "--account", "work"], fake_op(sandbox))
         result.stdout.should start_with("signed in to Mail with work: google (okta not needed)\n")
+      end
+      SpecHelper.with_app(sandbox, "mail", {"status" => STATUS, "signin.fill" => filled(["okta"])}) do
+        result = SpecHelper.run_live(sandbox, ["signin", "mail", "--account", "work"], fake_op(sandbox))
+        result.stdout.should start_with("signed in to Mail with work: okta (google not needed)\n")
       end
     end
   end

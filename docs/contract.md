@@ -500,7 +500,10 @@ value.
     dispatches `input` and `change`, then clicks the step's submit button
     (or a button labelled Next, Sign in or Verify, else submits the form).
     A step is done once the page has left its flow (its hosts and marker
-    elements) and stayed away 1.5 s.
+    elements) and stayed away 1.5 s. A step that has filled and chosen
+    nothing is passed over when the page shows a later step's flow instead
+    (its hosts, or its markers): an identity provider that remembers the
+    account can send the page straight to the next step's sign-in.
   - Okta may show a list of verification methods before the code: more than
     one visible button labelled Select, each row the largest ancestor of its
     button holding no other. When the step has a `method` and a row's text
@@ -535,9 +538,10 @@ value.
     approve the Okta sign-in" or "the page didn't accept the password on the
     okta password step"; the person finishes by hand. `url` is the page's
     scheme, host and path, never its query. `already_signed_in` is true when
-    the page was the site itself, not a sign-in page: there was nothing to
-    do. Steps that are neither completed nor stopped at were not needed:
-    the page reached the site first.
+    the page was the site itself (its start host, or a kept host that no
+    flow lists), not a sign-in page: there was nothing to do. Steps that are
+    neither completed nor stopped at were not needed: the page reached the
+    site, or a later step's page, first.
   - One fill at a time: another `signin.fill` meanwhile is `unavailable`,
     as is one before a config has loaded.
   - Selectors and the step model live in

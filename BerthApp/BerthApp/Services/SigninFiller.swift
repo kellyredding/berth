@@ -17,13 +17,14 @@ final class SigninFiller: ObservableObject {
         self.webView = webView
     }
 
-    func run(_ request: SigninRequest, siteHost: String?) async -> SigninData {
+    func run(_ request: SigninRequest, siteHost: String?, keep: KeepList) async -> SigninData {
         let steps = request.steps.map {
             SigninRun.Step(flow: $0.flow, hasPassword: $0.password != nil, hasCode: $0.code != nil, method: $0.method)
         }
-        var run = SigninRun(steps: steps, siteHost: siteHost, start: Date())
+        var run = SigninRun(steps: steps, siteHost: siteHost, keep: keep, start: Date())
         var lastIndex = -1
         var lastWaiting: String?
+        var lastSkipped = 0
 
         while true {
             guard let webView else {
@@ -36,8 +37,17 @@ final class SigninFiller: ObservableObject {
                 Log.info("signin: step \(run.index + 1) of \(steps.count), \(flow.rawValue)")
                 report(run)
             }
-            let page = await observe(run.index < request.steps.count ? request.steps[run.index] : nil, in: webView)
+            var page = await observe(run.index < request.steps.count ? request.steps[run.index] : nil, in: webView)
+            if let seen = page, seen.marker == nil, let flow = run.currentFlow,
+               !flow.spec.hosts.keeps(host: seen.host), !run.laterFlows.isEmpty {
+                page?.laterMarkers = await Self.markers(of: run.laterFlows, in: webView)
+            }
             let decision = run.next(page, now: Date())
+            if run.skipped.count != lastSkipped {
+                Log.info("signin: \(run.skipped[lastSkipped...].joined(separator: ", ")): its page never showed; " +
+                         "going on with \(run.currentFlow?.rawValue ?? "the site")'s, which did")
+                lastSkipped = run.skipped.count
+            }
             if run.waitingReason != lastWaiting {
                 lastWaiting = run.waitingReason
                 if let reason = lastWaiting { Log.info("signin: \(run.currentFlow?.rawValue ?? ""): \(reason)") }
@@ -90,6 +100,15 @@ final class SigninFiller: ObservableObject {
             if (result as? [String: Any])?["marker"] is String { return true }
         }
         return false
+    }
+
+    /// The flows among these whose marker elements the page shows.
+    static func markers(of flows: [SigninFlow], in webView: WKWebView) async -> [SigninFlow] {
+        var shown: [SigninFlow] = []
+        for flow in flows {
+            if await showsMarker(of: [flow], in: webView) { shown.append(flow) }
+        }
+        return shown
     }
 
     private func call(_ request: [String: Any], in webView: WKWebView) async -> Any? {

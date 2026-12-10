@@ -207,7 +207,8 @@ module Berth
         if already
           STDOUT.puts "#{site.name} is signed in already; nothing to do"
         else
-          skipped = flows[completed.size..]? || [] of String
+          skipped = flows.dup
+          completed.each { |flow| skipped.index(flow).try { |found| skipped.delete_at(found) } }
           STDOUT.puts "signed in to #{site.name} with #{login}: #{completed.join(", then ")}" \
                       "#{skipped.empty? ? "" : " (#{skipped.join(", ")} not needed)"}"
         end
