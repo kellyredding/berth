@@ -109,7 +109,8 @@ enum SigninMenuShape: Equatable {
 struct SigninBarState: Equatable {
     enum Display: Equatable {
         case hidden
-        /// A sign-in page that has stayed, nothing running: offer to sign in.
+        /// A sign-in page that has stayed, or the site's page once its session
+        /// ended under it, nothing running: offer to sign in.
         case offer
         /// The app ran the CLI, and no fill has arrived yet.
         case waitingFor1Password
@@ -156,6 +157,9 @@ struct SigninBarState: Equatable {
     private(set) var dismissed = false
     /// When the page last came onto the sign-in pages, while it stays on them.
     private(set) var signinPageSince: Date?
+    /// The site's session ended while the page stayed on it: the site opened
+    /// a sign-in window over it.
+    private(set) var signedOutUnderPage = false
     private(set) var now = Date.distantPast
 
     init() {}
@@ -166,9 +170,11 @@ struct SigninBarState: Equatable {
 
     var menuEnabled: Bool { !logins.isEmpty && !isRunning }
 
-    var onSigninPage: Bool {
-        guard !logins.isEmpty else { return false }
-        return markerSeen || flows.contains { $0.spec.hosts.keeps(host: host) }
+    var onSigninPage: Bool { !logins.isEmpty && (markerSeen || isSigninHost(host)) }
+
+    /// A page on a host one of the logins' flows lists.
+    func isSigninHost(_ host: String?) -> Bool {
+        !logins.isEmpty && flows.contains { $0.spec.hosts.keeps(host: host) }
     }
 
     /// The site itself: a kept host that is not a sign-in page.
@@ -190,6 +196,7 @@ struct SigninBarState: Equatable {
         if let result { return .result(result) }
         if launching != nil { return .waitingFor1Password }
         if onSigninPage && signinPageStayed && !dismissed { return .offer }
+        if signedOutUnderPage && !onSigninPage && !dismissed { return .offer }
         return .hidden
     }
 
@@ -253,6 +260,18 @@ struct SigninBarState: Equatable {
         settle(wasOnSite: before, at: now)
     }
 
+    /// The session ended under the page. × holds until it is signed in again.
+    mutating func sessionEnded(at now: Date) {
+        guard !logins.isEmpty else { return }
+        self.now = now
+        signedOutUnderPage = true
+    }
+
+    /// A session check found the site signed in.
+    mutating func sessionActive() {
+        clearSessionEnded()
+    }
+
     /// Time has passed with no event: the app's check when the offer is due.
     mutating func recheck(at now: Date) {
         self.now = now
@@ -282,6 +301,7 @@ struct SigninBarState: Equatable {
         filling = false
         progress = nil
         self.result = result
+        if result.succeeded { clearSessionEnded() }
     }
 
     /// The app's CLI run ended; its result includes the fill's, and covers
@@ -292,11 +312,12 @@ struct SigninBarState: Equatable {
     }
 
     /// The bar's ×: it stays away until the page next leaves the sign-in
-    /// pages, or a sign-in starts.
+    /// pages, or a sign-in starts; once the session ended under the page,
+    /// until the site is signed in again.
     mutating func dismiss() {
         guard !isRunning else { return }
         result = nil
-        dismissed = onSigninPage
+        dismissed = onSigninPage || signedOutUnderPage
     }
 
     /// "Signed in" has had its moment.
@@ -309,15 +330,23 @@ struct SigninBarState: Equatable {
         self.now = now
         if onSigninPage {
             if signinPageSince == nil { signinPageSince = now }
+            signedOutUnderPage = false
         } else {
             signinPageSince = nil
-            dismissed = false
+            if !signedOutUnderPage { dismissed = false }
         }
-        // Reaching the site means the person finished: a stop or failure no
-        // longer applies.
-        if onSite && !wasOnSite && !isRunning, let result, !result.succeeded {
-            self.result = nil
+        // Reaching the site means the person finished: the site is signed in,
+        // and a stop or failure no longer applies.
+        if onSite && !wasOnSite {
+            clearSessionEnded()
+            if !isRunning, let result, !result.succeeded { self.result = nil }
         }
+    }
+
+    private mutating func clearSessionEnded() {
+        guard signedOutUnderPage else { return }
+        signedOutUnderPage = false
+        if !onSigninPage { dismissed = false }
     }
 
     /// "waiting for you: …" as a sentence: capitalized.

@@ -689,6 +689,29 @@ view has no `window.Notification`, so a site app whose site sets
   NAME the default email app", which asks macOS to make this app the
   default; macOS asks the person to confirm.
 
+## Noticing a signed-out session
+
+The app's alone; the CLI is not involved. A site's session can end while its
+page stays on the site.
+
+- **The offer:** the sign-in bar offers "Signed out of NAME." with Sign In
+  with 1Password on a sign-in page (a host one of the site's logins' flows
+  lists, or a page showing a flow's markers) that has stayed 1.5 s, and also
+  while the page stays on the site once the session has ended under it. A
+  site without logins offers neither. The app never reloads the page or
+  starts a sign-in by itself.
+- **The session ends** when a window the site opens reaches a host one of
+  the site's logins' flows lists: the site's own sign-in window. The log says
+  `signin: the site opened a sign-in window (HOST/PATH)`. A window that never
+  reaches such a host changes nothing.
+- **×** keeps the offer hidden, wherever the page moves on the site, until
+  the site is signed in again: a sign-in that succeeds, or the page reaching
+  the site from a sign-in page or another host.
+- **Signing in** fills the main window, as `signin.fill` always does. Once it
+  succeeds, the app closes the site's sign-in windows, which have nothing
+  left to do, and no other window.
+- The rules live in `BerthApp/BerthApp/Models/SigninBar.swift`.
+
 ## Microphone and camera
 
 A page asking for the microphone or camera (`getUserMedia`, such as a

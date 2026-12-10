@@ -74,6 +74,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, WKNav
             signinBarSubscription = model.$signinBar
                 .removeDuplicates()
                 .sink { [weak self] in self?.showSigninBar($0) }
+        } else {
+            observations.append(webView.observe(\.url, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.model.popupPageChanged(self, url: self.webView.url)
+                }
+            })
         }
     }
 

@@ -20,6 +20,8 @@ final class AppModel: ObservableObject {
     private var shimState: NotificationShimState?
     private(set) var mainWindow: BrowserWindowController?
     private var popups: [BrowserWindowController] = []
+    /// Popups whose page reached a sign-in host: the site's own sign-in windows.
+    private var signinPopups: [BrowserWindowController] = []
     private var messageWindow: MessageWindowController?
     private var socket: SocketServer?
     private var handler: RequestHandler?
@@ -204,6 +206,17 @@ final class AppModel: ObservableObject {
 
     func popupClosed(_ controller: BrowserWindowController) {
         popups.removeAll { $0 === controller }
+        signinPopups.removeAll { $0 === controller }
+    }
+
+    /// A window the site opened that reaches a host one of the logins' flows
+    /// lists is the site's own sign-in: its session ended under the page.
+    func popupPageChanged(_ controller: BrowserWindowController, url: URL?) {
+        guard let url, LinkPolicy.isWeb(url), signinBar.isSigninHost(url.host),
+              !signinPopups.contains(where: { $0 === controller }) else { return }
+        signinPopups.append(controller)
+        Log.info("signin: the site opened a sign-in window (\(LinkPolicy.hostAndPath(url)))")
+        signinBar.sessionEnded(at: Date())
     }
 
     func mainTitleChanged(_ title: String?) {
@@ -400,7 +413,9 @@ final class AppModel: ObservableObject {
         } else {
             Log.info("signin: done (\(data.completed.joined(separator: ", ")))")
         }
-        signinBar.fillFinished(SigninResult(data))
+        let result = SigninResult(data)
+        signinBar.fillFinished(result)
+        if result.succeeded { closeSigninPopups() }
         expireSuccessLater()
         return .success(data)
     }
@@ -475,6 +490,12 @@ final class AppModel: ObservableObject {
         }
         signinBar.cliFinished(result)
         expireSuccessLater()
+    }
+
+    /// The site's own sign-in windows have nothing left to do once the main
+    /// window is signed in.
+    private func closeSigninPopups() {
+        for popup in signinPopups { popup.close() }
     }
 
     /// "Signed in" shows briefly, then the bar hides; a later result restarts
