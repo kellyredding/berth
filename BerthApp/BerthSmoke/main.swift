@@ -930,6 +930,35 @@ check("bar: going through a sign-in page back to the site clears it", handedOver
 check("bar: a login's flow hosts are sign-in hosts", barState().isSigninHost("example.okta.com")
       && !barState().isSigninHost("mail.example.com") && !barState([:]).isSigninHost("accounts.google.com"))
 
+// MARK: - Session checks
+
+let checkKeep = KeepList(["calendar.example.com", "accounts.google.com", "*.okta.com"])
+let checkFlows: [SigninFlow] = [.google, .okta]
+check("session: a login's sign-in host is signed out",
+      SessionCheck.verdict(host: "example.okta.com", markerSeen: false, flows: checkFlows, keep: checkKeep) == .signedOut
+        && SessionCheck.verdict(host: "accounts.google.com", markerSeen: false, flows: checkFlows, keep: checkKeep) == .signedOut)
+check("session: a kept host no flow lists is signed in",
+      SessionCheck.verdict(host: "calendar.example.com", markerSeen: false, flows: checkFlows, keep: checkKeep) == .signedIn)
+check("session: a flow's markers on the site are signed out",
+      SessionCheck.verdict(host: "calendar.example.com", markerSeen: true, flows: [.openai], keep: checkKeep) == .signedOut)
+check("session: a kept sign-in host no login uses is no answer",
+      SessionCheck.verdict(host: "example.okta.com", markerSeen: false, flows: [.google], keep: checkKeep) == .unknown)
+check("session: anywhere else, or no page, is no answer",
+      SessionCheck.verdict(host: "www.example.org", markerSeen: false, flows: checkFlows, keep: checkKeep) == .unknown
+        && SessionCheck.verdict(host: nil, markerSeen: false, flows: checkFlows, keep: checkKeep) == .unknown)
+let checkStart = Date(timeIntervalSinceReferenceDate: 0)
+check("session: coming forward checks at most every ten minutes",
+      SessionCheck.due(.activated, last: nil, now: checkStart)
+        && !SessionCheck.due(.activated, last: checkStart, now: checkStart.addingTimeInterval(60))
+        && SessionCheck.due(.activated, last: checkStart, now: checkStart.addingTimeInterval(SessionCheck.minimumGap)))
+check("session: waking always checks", SessionCheck.due(.woke, last: checkStart, now: checkStart.addingTimeInterval(1)))
+check("session: a sign-in window closing always checks",
+      SessionCheck.due(.signinWindowClosed, last: checkStart, now: checkStart.addingTimeInterval(1)))
+check("session: the timer checks every thirty minutes", SessionCheck.interval == 30 * 60
+        && SessionCheck.due(.timer, last: checkStart, now: checkStart.addingTimeInterval(SessionCheck.interval)))
+check("session: a flow that begins on the site waits for its button",
+      SessionCheck.settle(flows: [.openai]) == SigninRun.siteSettle && SessionCheck.settle(flows: checkFlows) == SigninRun.settle)
+
 // MARK: - Notifications
 
 check("permission: default before macOS is asked", NotificationAuthorization.notDetermined.pagePermission == .default)

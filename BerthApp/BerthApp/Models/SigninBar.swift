@@ -158,7 +158,7 @@ struct SigninBarState: Equatable {
     /// When the page last came onto the sign-in pages, while it stays on them.
     private(set) var signinPageSince: Date?
     /// The site's session ended while the page stayed on it: the site opened
-    /// a sign-in window over it.
+    /// a sign-in window over it, or a session check landed on a sign-in page.
     private(set) var signedOutUnderPage = false
     private(set) var now = Date.distantPast
 

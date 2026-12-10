@@ -703,14 +703,36 @@ page stays on the site.
 - **The session ends** when a window the site opens reaches a host one of
   the site's logins' flows lists: the site's own sign-in window. The log says
   `signin: the site opened a sign-in window (HOST/PATH)`. A window that never
-  reaches such a host changes nothing.
+  reaches such a host changes nothing. It also ends when a session check
+  finds the site signed out.
+- **The session check** loads the site's `url` in a hidden web view that
+  shares the windows' cookies, lets its redirects run, and judges the page
+  once it has stopped loading for 1.5 s (5 s when a login's flow begins on
+  the site), within 20 s. A host one of the logins' flows lists, or a page
+  showing their markers, is signed out; a kept host that no flow lists is
+  signed in, which clears the offer and ×; anything else, a failed load or
+  no page in time is no answer and changes nothing. It never runs while a
+  sign-in runs, while the main window's page is loading (its first page
+  included), while the main window is on a sign-in page, or for a site
+  without logins; a trigger it skips does not count as a check. An answer
+  that arrives while a sign-in runs is set aside. It runs:
+  - when the app comes forward, at most every 10 minutes;
+  - 10 s after the Mac wakes;
+  - every 30 minutes, unless a check ran in the last 10;
+  - when one of the site's sign-in windows closes, since the person may have
+    signed in there by hand.
+
+  The log says `session check (TRIGGER): VERDICT at HOST`, the verdict
+  `signed in`, `signed out` or `no answer`, and `no page` for a missing host.
 - **×** keeps the offer hidden, wherever the page moves on the site, until
-  the site is signed in again: a sign-in that succeeds, or the page reaching
-  the site from a sign-in page or another host.
+  the site is signed in again: a sign-in that succeeds, a session check that
+  finds it signed in, or the page reaching the site from a sign-in page or
+  another host.
 - **Signing in** fills the main window, as `signin.fill` always does. Once it
   succeeds, the app closes the site's sign-in windows, which have nothing
   left to do, and no other window.
-- The rules live in `BerthApp/BerthApp/Models/SigninBar.swift`.
+- The rules live in `BerthApp/BerthApp/Models/SigninBar.swift`, and the
+  session check's in `SessionCheck.swift` beside it.
 
 ## Microphone and camera
 

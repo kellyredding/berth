@@ -32,6 +32,10 @@ final class AppModel: ObservableObject {
     private var successExpiry = 0
     private var offerCheckDue: Date?
     private var offerChecks = 0
+    private var sessionProbe: SessionProbe?
+    private var lastSessionCheck: Date?
+    private var sessionTimer: Timer?
+    private var sessionObservers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     @Published private(set) var badge: String?
     /// File → Sign In with 1Password and the main window's sign-in bar.
     @Published private(set) var signinBar = SigninBarState() {
@@ -107,11 +111,16 @@ final class AppModel: ObservableObject {
         configStore.onLoad = { [weak self] in self?.configLoaded() }
         Log.info("user agent: WebKit's own + \(UserAgent.applicationName(safariVersion: safariVersion))")
         configStore.start()
+        watchSession()
         return true
     }
 
     func stop() {
         socket?.stop()
+        sessionTimer?.invalidate()
+        sessionTimer = nil
+        for observer in sessionObservers { observer.center.removeObserver(observer.token) }
+        sessionObservers = []
     }
 
     // MARK: - Config
@@ -206,7 +215,10 @@ final class AppModel: ObservableObject {
 
     func popupClosed(_ controller: BrowserWindowController) {
         popups.removeAll { $0 === controller }
+        guard signinPopups.contains(where: { $0 === controller }) else { return }
         signinPopups.removeAll { $0 === controller }
+        // The person may have signed in there by hand.
+        checkSession(.signinWindowClosed)
     }
 
     /// A window the site opened that reaches a host one of the logins' flows
@@ -508,6 +520,54 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, self.successExpiry == token else { return }
                 self.signinBar.expireSuccess()
+            }
+        }
+    }
+
+    // MARK: - Session checks
+
+    private func watchSession() {
+        let center = NotificationCenter.default
+        sessionObservers.append((center, center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSession(.activated) }
+        }))
+        let workspace = NSWorkspace.shared.notificationCenter
+        sessionObservers.append((workspace, workspace.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + SessionCheck.wakeDelay) {
+                MainActor.assumeIsolated { self?.checkSession(.woke) }
+            }
+        }))
+        sessionTimer = Timer.scheduledTimer(withTimeInterval: SessionCheck.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSession(.timer) }
+        }
+    }
+
+    private func checkSession(_ trigger: SessionCheck.Trigger) {
+        // Loading alongside the main window could race its own sign-in
+        // redirects, and its page will show the session anyway.
+        guard sessionProbe == nil, let config = configStore.config, let configuration,
+              let mainWindow, loggedFirstPage, !mainWindow.webView.isLoading,
+              !signinBar.logins.isEmpty, !signinBar.isRunning, !signinBar.onSigninPage,
+              SessionCheck.due(trigger, last: lastSessionCheck, now: Date()) else { return }
+        lastSessionCheck = Date()
+        let probe = SessionProbe(sharing: configuration)
+        sessionProbe = probe
+        let flows = signinBar.flows
+        Task { [weak self] in
+            let result = await probe.check(config.url, flows: flows, keep: config.keep)
+            guard let self else { return }
+            self.sessionProbe = nil
+            Log.info("session check (\(trigger.rawValue)): \(result.verdict.rawValue) at \(result.host ?? "no page")")
+            // A sign-in started since the check began; its outcome is newer.
+            guard !self.signinBar.isRunning else { return }
+            switch result.verdict {
+            case .signedOut: self.signinBar.sessionEnded(at: Date())
+            case .signedIn: self.signinBar.sessionActive()
+            case .unknown: break
             }
         }
     }
