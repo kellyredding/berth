@@ -4,7 +4,7 @@ require "../spec_helper"
 # and detail.
 private def named(result : SpecHelper::Result, name : String) : Array(Tuple(String, String))
   result.stdout.lines.compact_map do |line|
-    match = line.match(/\A(\S+)\s+#{Regex.escape(name)}\s\s+(.*)\z/)
+    match = line.match(/\A(\S+) +#{Regex.escape(name)}: (.*)\z/)
     match ? {match[1], match[2]} : nil
   end
 end
@@ -20,19 +20,46 @@ describe "berth doctor in an install" do
       cli = SpecHelper.install_cli(sandbox, %(echo "helper $*"\nexit "$FAKE_DOCTOR_EXIT"))
       ok = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "0"} of String => String?, binary: cli.to_s)
       ok.exit_code.should eq(0), ok.stdout
-      ok.stdout.should start_with("helper --doctor --apps-dir #{sandbox.root}/template\n\nok    config path")
+      ok.stdout.should start_with("helper --doctor --apps-dir #{sandbox.root}/template\n\nok   config path: ")
       named(ok, "sign script").should eq([{"ok", "#{sandbox.root}/libexec/bin/lib/sign-app.sh"}])
 
       off = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "1"} of String => String?, binary: cli.to_s)
       off.exit_code.should eq(1)
-      off.stdout.should contain("ok    config path")
+      off.stdout.should contain("ok   config path: ")
 
       File.delete((sandbox.root / "libexec" / "bin" / "lib" / "sign-app.sh").to_s)
       own = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "0"} of String => String?, binary: cli.to_s)
       own.exit_code.should eq(1)
       named(own, "sign script").should eq(
-        [{"FAIL", "#{sandbox.root}/libexec/bin/lib/sign-app.sh is missing; `berth sites build --sign op` needs it, " \
-                  "and `berth update` installs it again"}])
+        [{"off", "#{sandbox.root}/libexec/bin/lib/sign-app.sh is missing; `berth sites build --sign op` needs it, " \
+                 "and `berth update` installs it again"}])
+    end
+  end
+
+  it "prints both parts as one JSON object with --json, exiting as the plain doctor does" do
+    SpecHelper.sandbox do |sandbox|
+      SpecHelper.write_install(sandbox)
+      cli = SpecHelper.install_cli(sandbox, %(echo "ok   helper $*"\necho "All 1 checks are ok.")).to_s
+      sign_script = sandbox.root / "libexec" / "bin" / "lib" / "sign-app.sh"
+      [{true, "ok", "sign script: #{sign_script}"},
+       {false, "off", "sign script: #{sign_script} is missing; `berth sites build --sign op` needs it, " \
+                      "and `berth update` installs it again"}].each do |ok, level, detail|
+        File.delete(sign_script.to_s) unless ok
+        plain = SpecHelper.run(sandbox, ["doctor"], binary: cli)
+        result = SpecHelper.run(sandbox, ["doctor", "--json"], binary: cli)
+        plain.exit_code.should eq(ok ? 0 : 1), plain.stdout
+        result.exit_code.should eq(plain.exit_code), result.stderr
+
+        json = JSON.parse(result.stdout)
+        json["app"].should eq("Berth")
+        json["ok"].should eq(ok)
+        checks = json["checks"].as_a
+        checks.first.should eq({"part" => "install", "level" => "ok",
+                                "detail" => "helper --doctor --apps-dir #{sandbox.root}/template"})
+        checks.should contain({"part" => "app", "level" => level, "detail" => detail})
+        printed = plain.stdout.lines.reject { |line| line.empty? || line.starts_with?("All ") }
+        checks.map { |check| "#{check["level"].as_s.ljust(5)}#{check["detail"]}" }.should eq(printed)
+      end
     end
   end
 

@@ -22,9 +22,9 @@ which load Homebrew's libcrypto.
 
 ## Commands
 
-Every command except `update` and `doctor` takes `--json`. On failure the
-message goes to stderr, and with `--json` the failure is also printed on
-stdout as `{"ok": false, "error", "code", …}`.
+Every command except `update` takes `--json`. On failure the message goes to
+stderr, and with `--json` the failure is also printed on stdout as
+`{"ok": false, "error", "code", …}`.
 
 **Config** (no app needed): `sites list|show|add|set|remove`,
 `config path|show|validate|export|init`. `sites add SITE --name NAME --url
@@ -92,8 +92,10 @@ does not know the template, and that the signing script is there; and, for
 each site, its app: built and stamped for the site, built from the installed
 template (else rebuild with `berth sites build --all`), signed by the release
 certificate, Berth Release Signing (ad hoc warns), known to Launch Services
-(another registered copy warns), and running. It has no `--json`. `version`
-prints the version.
+(another registered copy warns), and running. Each check is a line that starts
+`ok`, `info`, `warn` or `off`, and it exits non-zero when one is off; `--json`
+prints both parts' checks as one JSON object instead. `version` prints the
+version.
 
 **Updating:** `update [--version X.Y.Z | --local [PATH]] [--preview] [--force]`
 is ReleaseKit's `releasekit-update`, beside the installed CLI, which runs the

@@ -110,8 +110,8 @@ berth sites set mail --keep mail.example.com,accounts.example.com --notification
 berth config validate
 ```
 
-Every command except `update` and `doctor` takes `--json`. The file is strict
-JSON; edit it with the CLI, or by hand followed by `berth config validate`.
+Every command except `update` takes `--json`. The file is strict JSON; edit it
+with the CLI, or by hand followed by `berth config validate`.
 `docs/contract.md` has every key and rule.
 
 ## Development

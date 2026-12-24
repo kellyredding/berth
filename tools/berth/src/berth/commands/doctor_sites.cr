@@ -48,7 +48,7 @@ module Berth
               checks << Check.new(Level::Ok, "#{site.id} app", detail)
             end
           else
-            checks << Check.new(Level::Fail, "#{site.id} app",
+            checks << Check.new(Level::Off, "#{site.id} app",
               "#{app} is not #{site.id}'s app: its bundle identifier is #{bundle_id || "missing"} and BerthSite " \
               "#{berth_site || "missing"}, not #{site.bundle_id} and #{site.id}")
           end
@@ -93,7 +93,7 @@ module Berth
             Check.new(Level::Warn, name, "signed ad hoc: macOS may forget its notification permission and login " \
                                          "item; rebuild with `berth sites build #{site.id}`")
           when "invalid"
-            Check.new(Level::Fail, name, "its signature does not verify: #{signature.problem}")
+            Check.new(Level::Off, name, "its signature does not verify: #{signature.problem}")
           else
             Check.new(Level::Warn, name, "signed by #{signature.signer}, not #{SiteBuild::IDENTITY}; " \
                                          "rebuild with `berth sites build #{site.id}`")

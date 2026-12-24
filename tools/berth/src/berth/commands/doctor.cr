@@ -29,24 +29,19 @@ module Berth
         template (else rebuild with `berth sites build --all`), whether it is
         signed by Berth Release Signing, whether Launch Services knows it (and
         any other copy registered under its bundle identifier), and whether it
-        is running. Exits 1 when a check fails. For JSON, ask `berth status
-        --json` and `berth config validate --json`.
+        is running.
+
+        Each check's line starts ok, info, warn or off; exits 1 when one is
+        off. --json prints the same checks as one JSON object, with the same
+        exit status.
         TEXT
 
+      # The words ReleaseKit's line form starts a check with.
       enum Level
         Ok
         Info
         Warn
-        Fail
-
-        def marker : String
-          case self
-          in .ok?   then "ok  "
-          in .info? then "info"
-          in .warn? then "warn"
-          in .fail? then "FAIL"
-          end
-        end
+        Off
       end
 
       record Check, level : Level, name : String, detail : String
@@ -55,10 +50,7 @@ module Berth
         args = Args.parse(argv)
         Support.help(args, HELP).try { |code| return code }
         args.at_most(0)
-        if args.json?
-          raise UsageError.new("doctor has no --json output; use `berth status --json` and `berth config validate --json`")
-        end
-        Forwarder.doctor
+        Forwarder.doctor(args.json? ? ["--json"] : [] of String)
       end
 
       # Exits with `status`, ReleaseKit's check's, when that isn't 0.
@@ -80,14 +72,14 @@ module Berth
         template_commit = installed ? MacOS::InfoPlist.new(Paths.template_app)["RKBuildCommit"] : nil
         model.try { |valid| SiteAppChecks.run(valid, checks, registrations, template_commit) }
 
-        width = checks.max_of(&.name.size)
+        # `berth doctor --json` is made from these lines, so nothing else goes here.
         STDOUT.puts
         checks.each do |check|
-          STDOUT.puts tilde_home("#{check.level.marker}  #{check.name.ljust(width)}  #{check.detail}")
+          STDOUT.puts tilde_home("#{check.level.to_s.downcase.ljust(4)} #{check.name}: #{check.detail}")
         end
 
         return status unless status == ExitCode::OK
-        checks.any?(&.level.fail?) ? ExitCode::FAILED : ExitCode::OK
+        checks.any?(&.level.off?) ? ExitCode::FAILED : ExitCode::OK
       end
 
       private def tilde_home(line : String) : String
@@ -127,7 +119,7 @@ module Berth
         if File.file?(script.to_s) && File::Info.executable?(script.to_s)
           Check.new(Level::Ok, "sign script", script.to_s)
         else
-          Check.new(Level::Fail, "sign script",
+          Check.new(Level::Off, "sign script",
             "#{script} is missing; `berth sites build --sign op` needs it, and `berth update` installs it again")
         end
       end
@@ -149,13 +141,13 @@ module Berth
             checks << Check.new(Level::Ok, "config",
               "valid: #{sites.size} site#{sites.size == 1 ? "" : "s"}#{sites.empty? ? "" : " (#{sites.join(", ")})"}")
           else
-            checks << Check.new(Level::Fail, "config", "invalid: #{result.errors.join("; ")}")
+            checks << Check.new(Level::Off, "config", "invalid: #{result.errors.join("; ")}")
           end
           result.warnings.each { |warning| checks << Check.new(Level::Warn, "config", warning) }
         rescue error : InvalidConfig
-          checks << Check.new(Level::Fail, "config", "invalid: #{error.errors.join("; ")}")
+          checks << Check.new(Level::Off, "config", "invalid: #{error.errors.join("; ")}")
         rescue error : Error
-          checks << Check.new(Level::Fail, "config path", error.message || "unreadable")
+          checks << Check.new(Level::Off, "config path", error.message || "unreadable")
         end
       end
     end

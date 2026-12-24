@@ -25,9 +25,9 @@ module Berth
       })
     end
 
-    def doctor : Int32
+    def doctor(words : Array(String)) : Int32
       hand_over(SCRIPT, ["doctor", "--own-checks", Commands::Doctor::OWN_CHECKS, "Berth", program,
-                         "--apps-dir", Paths.template_app.parent.to_s])
+                         "--apps-dir", Paths.template_app.parent.to_s] + words)
     end
 
     private def program : String

@@ -210,15 +210,31 @@ binary and the template against it, with their signatures and the pinned
 certificate (`berth update --doctor` runs it alone). Then Berth's own checks:
 the config, each site's app, and in an install:
 
-| Check | Fails when |
+| Check | Off when |
 |---|---|
-| `template registered` | Warns for each registration of the template, or of anything beside it |
+| `template registered` | Never: warns for each registration of the template, or of anything beside it |
 | `sign script` | `<root>/libexec/bin/lib/sign-app.sh` is missing or not executable |
-| `SITE build` | Warns when a built site app's `RKBuildCommit` is not the installed template's: rebuild with `berth sites build --all` |
+| `SITE build` | Never: warns when a built site app's `RKBuildCommit` is not the installed template's: rebuild with `berth sites build --all` |
 
-It exits with ReleaseKit's status when that isn't 0, else 1 when a check of
-Berth's own fails. It has no `--json` output: `berth status --json` and
-`berth config validate --json` give what a program needs.
+Every check is a line in ReleaseKit's line form: `ok`, `info`, `warn` or
+`off`, spaces, then the text, which for Berth's own is `NAME: DETAIL`
+(`ok   config: valid: 1 site (docs)`). Only `off` is a failure. It exits with
+ReleaseKit's status when that isn't 0, else 1 when a check of Berth's own is
+off.
+
+With `--json` it prints the same checks as one JSON object, with the same exit
+status. ReleaseKit's forwarder makes it from those lines, so its shape is the
+same in every app that uses ReleaseKit (its README, "The doctor as JSON"):
+
+```json
+{"schema": 1, "app": "Berth", "ok": true, "checks": [
+  {"part": "install", "level": "ok", "detail": "bin/berth: the build the record names"},
+  {"part": "app", "level": "ok", "detail": "config: valid: 1 site (docs)"}]}
+```
+
+`part` is `install` for ReleaseKit's checks and `app` for Berth's own, and
+`"checked": false` marks an `off` check for what couldn't be checked. The site
+apps never run the doctor.
 
 ## Config file (JSON, read and written only by the CLI)
 

@@ -6,7 +6,7 @@ module Berth
       berth — web pages as standalone Mac apps
 
       Usage: berth <command> [options]
-      Every command but update and doctor takes --json.
+      Every command but update takes --json.
 
       Sites (the config; no app needed):
         sites list                      Every site, its name and URL

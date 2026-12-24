@@ -13,10 +13,10 @@ describe "berth doctor" do
       result.stderr.should contain("so this copy of Berth can't check its install")
       result.stdout.should eq(<<-TEXT)
 
-        ok    config path  #{sandbox.config} (missing: using the built-in starter)
-        ok    config       valid: 2 sites (docs, mail)
-        warn  docs app     not built: no #{sandbox.applications}/Docs.app; run `berth sites build docs`
-        warn  mail app     not built: no #{sandbox.applications}/Mail.app; run `berth sites build mail`
+        ok   config path: #{sandbox.config} (missing: using the built-in starter)
+        ok   config: valid: 2 sites (docs, mail)
+        warn docs app: not built: no #{sandbox.applications}/Docs.app; run `berth sites build docs`
+        warn mail app: not built: no #{sandbox.applications}/Mail.app; run `berth sites build mail`
 
         TEXT
     end
@@ -35,15 +35,15 @@ describe "berth doctor" do
         result = SpecHelper.run_live(sandbox, own_checks)
         result.exit_code.should eq(0), result.stderr
         lines = result.stdout.lines
-        lines.should contain("ok    docs app         #{docs}: com.kellyredding.berth.docs, version 0.1.0")
-        lines.should contain("ok    docs signer      Berth Release Signing")
-        lines.should contain("ok    docs registered  Launch Services knows #{docs}")
-        lines.should contain("warn  docs registered  another copy of com.kellyredding.berth.docs is registered at /Users/me/Old/Docs.app")
-        lines.should contain("ok    docs running     running (pid 4242, version 0.1.0)")
-        lines.should contain("warn  mail signer      signed ad hoc: macOS may forget its notification permission " \
+        lines.should contain("ok   docs app: #{docs}: com.kellyredding.berth.docs, version 0.1.0")
+        lines.should contain("ok   docs signer: Berth Release Signing")
+        lines.should contain("ok   docs registered: Launch Services knows #{docs}")
+        lines.should contain("warn docs registered: another copy of com.kellyredding.berth.docs is registered at /Users/me/Old/Docs.app")
+        lines.should contain("ok   docs running: running (pid 4242, version 0.1.0)")
+        lines.should contain("warn mail signer: signed ad hoc: macOS may forget its notification permission " \
                              "and login item; rebuild with `berth sites build mail`")
-        lines.should contain("warn  mail registered  Launch Services does not know #{mail}; `berth sites build mail` registers it")
-        lines.should contain("info  mail running     not running")
+        lines.should contain("warn mail registered: Launch Services does not know #{mail}; `berth sites build mail` registers it")
+        lines.should contain("info mail running: not running")
       end
     end
   end
@@ -54,10 +54,10 @@ describe "berth doctor" do
       SpecHelper.write_site_app(sandbox.applications / "Mail.app", "mail", signer: nil)
       result = SpecHelper.run(sandbox, own_checks)
       result.exit_code.should eq(1)
-      result.stdout.should contain("FAIL  docs app         #{sandbox.applications}/Docs.app is not docs's app: its bundle " \
+      result.stdout.should contain("off  docs app: #{sandbox.applications}/Docs.app is not docs's app: its bundle " \
                                    "identifier is com.kellyredding.berth.mail and BerthSite mail, not " \
                                    "com.kellyredding.berth.docs and docs")
-      result.stdout.should contain("FAIL  mail signer      its signature does not verify: " \
+      result.stdout.should contain("off  mail signer: its signature does not verify: " \
                                    "#{sandbox.applications}/Mail.app: code object is not signed at all")
     end
   end
@@ -71,11 +71,11 @@ describe "berth doctor" do
                         {"/Users/me/Old/Mail.app", "com.kellyredding.berth.mail"}])
       result = SpecHelper.run(sandbox, own_checks)
       result.exit_code.should eq(0), result.stderr
-      result.stdout.should contain("warn  docs app         #{sandbox.applications}/Docs.app: com.kellyredding.berth.docs, " \
+      result.stdout.should contain("warn docs app: #{sandbox.applications}/Docs.app: com.kellyredding.berth.docs, " \
                                    "version 0.1.0, through a link to #{target}; `berth sites build docs` replaces " \
                                    "the link with a signed copy")
-      result.stdout.should contain("ok    docs registered  Launch Services knows #{sandbox.applications}/Docs.app")
-      result.stdout.should contain("warn  mail registered  another copy of com.kellyredding.berth.mail is registered " \
+      result.stdout.should contain("ok   docs registered: Launch Services knows #{sandbox.applications}/Docs.app")
+      result.stdout.should contain("warn mail registered: another copy of com.kellyredding.berth.mail is registered " \
                                    "at /Users/me/Old/Mail.app")
     end
   end
@@ -86,20 +86,12 @@ describe "berth doctor" do
                            %("mailto": "https://mail.example.com/?to=%s"}}}))
       warned = SpecHelper.run(sandbox, own_checks)
       warned.exit_code.should eq(0)
-      warned.stdout.should contain("warn  config       sites.mail.mailto: unused")
+      warned.stdout.should contain("warn config: sites.mail.mailto: unused")
 
       sandbox.write_config(%({"sites": {"mail": {"name": "Mail"}}}))
       failed = SpecHelper.run(sandbox, own_checks)
       failed.exit_code.should eq(1)
-      failed.stdout.should contain("FAIL  config       invalid: sites.mail.url: required; an https URL")
-    end
-  end
-
-  it "refuses --json, naming the commands that take it" do
-    SpecHelper.sandbox do |sandbox|
-      result = SpecHelper.run(sandbox, ["doctor", "--json"])
-      result.exit_code.should eq(2)
-      result.stderr.should contain("doctor has no --json output; use `berth status --json` and `berth config validate --json`")
+      failed.stdout.should contain("off  config: invalid: sites.mail.url: required; an https URL")
     end
   end
 
@@ -108,7 +100,7 @@ describe "berth doctor" do
       File.symlink((sandbox.root / "gone.json").to_s, sandbox.config.to_s)
       result = SpecHelper.run(sandbox, own_checks)
       result.exit_code.should eq(1)
-      result.stdout.should contain("FAIL  config path  #{sandbox.config} is a symlink to #{sandbox.root}/gone.json, which does not exist")
+      result.stdout.should contain("off  config path: #{sandbox.config} is a symlink to #{sandbox.root}/gone.json, which does not exist")
     end
   end
 end
