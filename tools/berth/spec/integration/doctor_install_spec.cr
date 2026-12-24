@@ -55,6 +55,37 @@ describe "berth doctor in an install" do
     end
   end
 
+  it "prints ~ for HOME, as given or with its links resolved, only where it is a whole path" do
+    SpecHelper.sandbox do |sandbox|
+      SpecHelper.write_install(sandbox)
+      home = sandbox.root.to_s
+      link = "#{home}/home-link"
+      File.symlink(home, link)
+      Dir.mkdir_p("#{home}/dotfiles")
+      File.write("#{home}/dotfiles/config.json", %({"sites": {"docs": {"name": "Docs", "url": "https://docs.example.com/"}}}))
+      File.symlink("#{home}/dotfiles/config.json", sandbox.config.to_s)
+      docs = SpecHelper.write_site_app(sandbox.applications / "Docs.app", "docs")
+      copies = [docs.to_s, "#{link}/Old/Docs.app", "#{home}2/Docs.app", "/Volumes/b#{home}/Docs.app"]
+      sandbox.register([{sandbox.template.to_s, "com.kellyredding.berth"}] +
+                       copies.map { |path| {path, "com.kellyredding.berth.docs"} })
+      result = SpecHelper.run(sandbox, [Berth::Commands::Doctor::OWN_CHECKS, "0"], {"HOME" => link} of String => String?)
+      result.exit_code.should eq(0), result.stdout
+
+      named(result, "config path").should eq([{"ok", "~/config.json -> ~/dotfiles/config.json"}])
+      named(result, "template registered").should eq(
+        [{"warn", "Launch Services knows the template at ~/template/Berth.app, which must never open or be " \
+                  "offered links; `lsregister -u ~/template/Berth.app` unregisters it, as the next install does"}])
+      named(result, "sign script").should eq([{"ok", "~/libexec/bin/lib/sign-app.sh"}])
+      named(result, "docs app").should eq([{"ok", "~/Applications/Docs.app: com.kellyredding.berth.docs, version 0.1.0"}])
+      others = ["~/Old/Docs.app", "#{home}2/Docs.app", "/Volumes/b#{home}/Docs.app"].map do |path|
+        {"warn", "another copy of com.kellyredding.berth.docs is registered at #{path}"}
+      end
+      named(result, "docs registered").should eq([{"ok", "Launch Services knows ~/Applications/Docs.app"}] + others)
+      # Only the two copies outside HOME keep its path.
+      result.stdout.lines.count(&.includes?(home)).should eq(2)
+    end
+  end
+
   it "says which site apps were built from the installed template, and to rebuild the others" do
     SpecHelper.sandbox do |sandbox|
       SpecHelper.write_install(sandbox)

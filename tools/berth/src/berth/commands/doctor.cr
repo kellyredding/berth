@@ -83,11 +83,24 @@ module Berth
         width = checks.max_of(&.name.size)
         STDOUT.puts
         checks.each do |check|
-          STDOUT.puts "#{check.level.marker}  #{check.name.ljust(width)}  #{check.detail}"
+          STDOUT.puts tilde_home("#{check.level.marker}  #{check.name.ljust(width)}  #{check.detail}")
         end
 
         return status unless status == ExitCode::OK
         checks.any?(&.level.fail?) ? ExitCode::FAILED : ExitCode::OK
+      end
+
+      private def tilde_home(line : String) : String
+        home = ENV["HOME"]?
+        return line unless home && home.starts_with?('/')
+        homes = [home]
+        homes << File.realpath(home) if Dir.exists?(home)
+        homes = homes.map(&.rstrip('/')).reject(&.empty?).sort_by { |path| -path.size }
+        # An empty alternation would match everywhere, as with HOME=/.
+        return line if homes.empty?
+        paths = homes.map { |path| Regex.escape(path) }.join('|')
+        # Not after what may end a folder's name: a backup's copy of HOME isn't HOME.
+        line.gsub(/(?<![\p{L}\p{M}\p{N}._~\/)-])(?:#{paths})(?=\/|$|[\n,;:)'"])/, "~")
       end
 
       # The template, or anything install.sh stages beside it, which must never
