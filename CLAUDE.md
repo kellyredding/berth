@@ -59,8 +59,10 @@ release notes, before it is published.
   `development`. Never commit on `main`, not even a version bump.
 - **No pull requests and no review loop** in this repository. That is a
   deliberate exception to the general git workflow; do not open PRs here.
-- Kelly releases with `bin/release`. **Agents never tag, publish or push a
-  release unless Kelly asks for it in his own words.**
+- Kelly releases with `bin/release`; any agent may run it with `--dry-run` and
+  show the description. It refuses an agent's real release without Kelly's word
+  naming the app, or approval of that version's notes, relayed by the project's
+  lead (see `bin/release --help`). **No other agent tags or publishes.**
 - The version lives only in `VERSION`, repeated in `tools/berth/shard.yml` by
   a bump. The CLI reads it at compile time and `bin/package` stamps it into
   the app; never type a version anywhere else.
@@ -92,10 +94,10 @@ the install layout and what `update` and `doctor` do.
   and rebuilds every site app, which the signer approves.
 - **Check an install with `berth doctor`, never `berth update --doctor`,** which
   looks for the template in `~/Applications` and calls it missing.
-- **Agents never run** `bin/release` without `--dry-run`, a real `berth
-  update`, or `bin/package` without `--sign adhoc`, unless Kelly asks for it in
-  his own words. `make install-test` packages ad hoc and checks the installer
-  in a sandboxed `HOME`.
+- **Agents never run** a real `berth update`, or `bin/package` without `--sign
+  adhoc`, unless Kelly asks for it in his own words; nor `bin/release` without
+  `--dry-run`, except as "Branches and releases" allows. `make install-test`
+  packages ad hoc and checks the installer in a sandboxed `HOME`.
 - `lipo -verify_arch` takes one architecture per call when the file comes
   first.
 
