@@ -107,7 +107,7 @@ module Berth
       record Registration, path : String, identifier : String
 
       # A Berth.app left in an Xcode build folder; Launch Services can pick it
-      # over an installed copy, so builds unregister it and doctor warns.
+      # over an installed copy, so builds unregister it.
       DEVELOPMENT_COPY = %r{/Build/Products/[^/]+/Berth\.app\z}
 
       def register(app : Path) : String?

@@ -77,7 +77,7 @@ module SpecHelper
         <key>CFBundleName</key><string>Berth</string>
         <key>CFBundleDisplayName</key><string>Berth</string>
         <key>CFBundleShortVersionString</key><string>0.1.0</string>
-        <key>BerthBuildCommit</key><string>abc123def456</string>
+        <key>RKBuildCommit</key><string>abc123def456</string>
         <key>CFBundleIconFile</key><string>AppIcon</string>
         <key>CFBundleIconName</key><string>AppIcon</string>
         #{extra}
@@ -126,6 +126,9 @@ module SpecHelper
         # Placeholders, so a run never picks up the maintainer's own.
         "BERTH_SIGNING_OP_ACCOUNT" => SIGNING_ACCOUNT,
         "BERTH_SIGNING_OP_ITEM"    => SIGNING_ITEM,
+        # Another app's installed files, which could send a real signing request.
+        "RK_KEY_SOURCE_PATH"      => nil,
+        "RK_APPROVAL_SOURCE_PATH" => nil,
       } of String => String?
     end
   end
@@ -209,7 +212,7 @@ module SpecHelper
       <key>CFBundleIdentifier</key><string>#{bundle_id}</string>
       <key>BerthSite</key><string>#{site}</string>
       <key>CFBundleShortVersionString</key><string>0.1.0</string>
-      #{commit.try { |value| "<key>BerthBuildCommit</key><string>#{value}</string>" }}
+      #{commit.try { |value| "<key>RKBuildCommit</key><string>#{value}</string>" }}
       XML
     sign(app, signer, bundle_id)
   end
@@ -220,49 +223,23 @@ module SpecHelper
     app
   end
 
-  # An install as install.sh leaves it under the sandbox's root: the CLI, the
-  # template (build commit abc123def456), sign-app.sh and the record. Returns
-  # the record's fields, which `manifest` overrides.
-  def write_install(sandbox : Sandbox, manifest : Hash(String, String | Bool) = {} of String => String | Bool,
-                    template_signer : String? = "Berth Release Signing") : Hash(String, String | Bool)
-    cli = write_executable(sandbox.root / "bin" / "berth", "#!/bin/sh\necho installed berth\n")
+  # What Berth reads of an install under the sandbox's root: the record, the
+  # template (build commit abc123def456) and sign-app.sh.
+  def write_install(sandbox : Sandbox) : Nil
     sandbox.write_template
-    sign(sandbox.template, template_signer, "com.kellyredding.berth")
-    write_executable(sandbox.root / "libexec" / "sign-app.sh", "#!/bin/sh\n")
-    record = {
-      "version"      => "0.1.0",
-      "commit"       => "abc123def456",
-      "dirty"        => false,
-      "built_at"     => "2026-01-02T03:04:05Z",
-      "signing"      => "op",
-      "signer"       => "Berth Release Signing",
-      "berth_sha256" => sha256(cli),
-    } of String => String | Bool
-    record.merge!(manifest)
-    File.write((sandbox.root / "installed-manifest.json").to_s, record.to_pretty_json)
-    record
+    write_executable(sandbox.root / "libexec" / "bin" / "lib" / "sign-app.sh", "#!/bin/sh\n")
+    File.write((sandbox.root / "installed-manifest.json").to_s, %({"version": "0.1.0", "commit": "abc123def456"}))
   end
 
-  def sha256(path : Path) : String
-    output = IO::Memory.new
-    Process.run("/usr/bin/shasum", ["-a", "256", path.to_s], output: output)
-    output.to_s.split.first
-  end
-
-  # A git repository with stand-ins for bin/package and install.sh; a Berth
-  # checkout also has BerthApp/project.yml.
-  def checkout(sandbox : Sandbox, package : String = "#!/bin/sh\n", install : String = "#!/bin/sh\n",
-               berth : Bool = true) : Path
-    root = sandbox.root / "checkout"
-    Dir.mkdir_p((root / "tools").to_s)
-    Process.run("git", ["init", "-q", root.to_s]).success?.should be_true
-    write_executable(root / "bin" / "package", package)
-    write_executable(root / "install.sh", install)
-    if berth
-      Dir.mkdir_p((root / "BerthApp").to_s)
-      File.write((root / "BerthApp" / "project.yml").to_s, "name: BerthApp\n")
-    end
-    root
+  # The built CLI in the sandbox's bin folder, beside a releasekit-update that
+  # answers --start-check as the real one does and otherwise does `helper`.
+  def install_cli(sandbox : Sandbox, helper : String) : Path
+    cli = sandbox.root / "bin" / "berth"
+    Dir.mkdir_p(cli.parent.to_s)
+    File.copy(BINARY, cli.to_s)
+    write_executable(sandbox.root / "bin" / "releasekit-update",
+      %(#!/bin/sh\n[ "$*" != --start-check ] || { echo "releasekit-update starts"; exit 0; }\n#{helper}\n))
+    cli
   end
 
   # An app's Info.plist as JSON.
@@ -285,13 +262,13 @@ module SpecHelper
 
   def run(sandbox : Sandbox, args : Array(String),
           extra_env : Hash(String, String?) = {} of String => String?,
-          chdir : String? = nil) : Result
-    unless File::Info.executable?(BINARY)
-      raise "berth is not built at #{BINARY}; run `make dev` first"
+          chdir : String? = nil, binary : String = BINARY) : Result
+    unless File::Info.executable?(binary)
+      raise "berth is not built at #{binary}; run `make dev` first"
     end
     stdout = IO::Memory.new
     stderr = IO::Memory.new
-    status = Process.run(BINARY, args, env: sandbox.env.merge(extra_env), output: stdout, error: stderr, chdir: chdir)
+    status = Process.run(binary, args, env: sandbox.env.merge(extra_env), output: stdout, error: stderr, chdir: chdir)
     Result.new(stdout.to_s, stderr.to_s, status.exit_code? || 128 + (status.exit_signal?.try(&.value) || 0))
   end
 

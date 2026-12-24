@@ -1,19 +1,23 @@
-.PHONY: build install clean test lint format check dev
+.PHONY: build clean test lint format check dev
 
 # A cache per checkout, so two spec runs at once can't swap spec programs.
 export CRYSTAL_CACHE_DIR ?= $(CURDIR)/build/crystal-cache
 
-BERTH_ROOT ?= $(HOME)/.berth
-BINDIR     ?= $(BERTH_ROOT)/bin
-LINKDIR    ?= $(HOME)/.local/bin
-BUILDDIR   ?= build
+BUILDDIR := build
+SPEC_PROCESSES ?= 4
+
+# ReleaseKit's test marker: the specs point BERTH_ROOT at a sandbox but keep
+# HOME, so an install a spec reaches is refused rather than made in it.
+export RK_SANDBOX = 1
 
 # The linker takes the binary's minimum macOS from this. Unset, it is the
 # building Mac's own version, and older Macs refuse to start the CLI.
-export MACOSX_DEPLOYMENT_TARGET = 15.0
+# bin/package sets it from RK_MIN_MACOS for every build it runs, and that wins.
+export MACOSX_DEPLOYMENT_TARGET ?= 15.0
 
+# Builds the dev binary beside the specs: the integration specs run it.
 test:
-	crystal spec
+	../../vendor/ReleaseKit/bin/spec-split --processes $(SPEC_PROCESSES) --beside dev --tmpdir /tmp
 
 lint:
 	crystal tool format --check src spec
@@ -21,9 +25,7 @@ lint:
 format:
 	crystal tool format src spec
 
-# `dev` before `test`: the integration specs run the built binary as a
-# subprocess, so they have nothing to run until it exists.
-check: lint dev test
+check: lint test
 
 dev:
 	@mkdir -p $(BUILDDIR)
@@ -39,15 +41,6 @@ build:
 	  -o $(BUILDDIR)/berth-x86_64 src/berth.cr > $(BUILDDIR)/link-x86_64.sh
 	sh -c "$$(sed 's/^cc /cc -arch x86_64 /' $(BUILDDIR)/link-x86_64.sh)"
 	lipo -create -output $(BUILDDIR)/berth $(BUILDDIR)/berth-arm64 $(BUILDDIR)/berth-x86_64
-
-# Two compilations on purpose: `check` runs the specs against the dev binary,
-# `build` produces the optimized one that is installed.
-install: check build
-	install -d $(BINDIR) $(LINKDIR)
-	install -m 755 $(BUILDDIR)/berth $(BINDIR)/berth
-	ln -sfn $(BINDIR)/berth $(LINKDIR)/berth
-	@echo "installed $(BINDIR)/berth"
-	@echo "linked    $(LINKDIR)/berth"
 
 clean:
 	rm -rf $(BUILDDIR) lib .shards

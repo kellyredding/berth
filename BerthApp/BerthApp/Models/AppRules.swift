@@ -1,6 +1,6 @@
 import Foundation
 
-/// The About panel's build line: `BerthBuildCommit`, which packaging stamps
+/// The About panel's build line: `RKBuildCommit`, which packaging stamps
 /// into a released app's Info.plist, or "development build" without it.
 enum BuildLabel {
     static func text(commit: Any?) -> String {

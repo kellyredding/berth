@@ -7,54 +7,15 @@ module Berth
       module SiteAppChecks
         extend self
 
-        record Report,
-          site : String,
-          app : String,
-          built : Bool,
-          link_target : String?,
-          bundle_id : String?,
-          berth_site : String?,
-          version : String?,
-          commit : String?,
-          signer : String?,
-          signature : String?,
-          registered : Bool?,
-          other_copies : Array(String),
-          running : Bool do
-          def to_json(json : JSON::Builder) : Nil
-            json.object do
-              json.field "site", site
-              json.field "app", app
-              json.field "built", built
-              json.field "link_target", link_target
-              json.field "bundle_id", bundle_id
-              json.field "berth_site", berth_site
-              json.field "version", version
-              json.field "commit", commit
-              json.field "signer", signer
-              json.field "signature", signature
-              json.field "registered", registered
-              json.field "other_copies", other_copies
-              json.field "running", running
-            end
-          end
-        end
-
         # `template_commit` is the installed template's build commit, nil when
         # there is no install to compare a site app with.
         def run(model : Config::Model, checks : Array(Check),
-                registrations : Array(MacOS::LaunchServices::Registration)?, template_commit : String?) : Array(Report)
-          registrations.try do |found|
-            MacOS::LaunchServices.development_copies(found).each do |path|
-              checks << Check.new(Level::Warn, "launch services",
-                "a development build is registered at #{path}; `berth sites build` unregisters it")
-            end
-          end
-          model.sites.map { |site| check(site, registrations, template_commit, checks) }
+                registrations : Array(MacOS::LaunchServices::Registration)?, template_commit : String?) : Nil
+          model.sites.each { |site| check(site, registrations, template_commit, checks) }
         end
 
         private def check(site : Config::Site, registrations : Array(MacOS::LaunchServices::Registration)?,
-                          template_commit : String?, checks : Array(Check)) : Report
+                          template_commit : String?, checks : Array(Check)) : Nil
           app = site.app
           link_target = File.symlink?(app.to_s) ? File.readlink(app.to_s) : nil
           built = Dir.exists?(app.to_s)
@@ -69,14 +30,14 @@ module Berth
             checks << Check.new(Level::Warn, "#{site.id} app", "not built: no #{app}; run `berth sites build #{site.id}`")
             others.each { |path| checks << other_copy(site, path) }
             checks << Check.new(Level::Ok, "#{site.id} running", running) if running
-            return Report.new(site.id, app.to_s, false, link_target, nil, nil, nil, nil, nil, nil, nil, others, !running.nil?)
+            return
           end
 
           plist = MacOS::InfoPlist.new(app)
           bundle_id = plist["CFBundleIdentifier"]
           berth_site = plist["BerthSite"]
           version = plist["CFBundleShortVersionString"]
-          commit = plist["BerthBuildCommit"]
+          commit = plist["RKBuildCommit"]
           ours = bundle_id == site.bundle_id && berth_site == site.id
           if ours
             detail = "#{app}: #{bundle_id}#{version.try { |value| ", version #{value}" }}"
@@ -109,12 +70,9 @@ module Berth
           end
           others.each { |path| checks << other_copy(site, path) }
           checks << Check.new(running ? Level::Ok : Level::Info, "#{site.id} running", running || "not running")
-
-          Report.new(site.id, app.to_s, true, link_target, bundle_id, berth_site, version, commit,
-            signature.signer, signature.kind, registered, others, !running.nil?)
         end
 
-        # A site app keeps the template's BerthBuildCommit, so it names the
+        # A site app keeps the template's RKBuildCommit, so it names the
         # template it was copied from.
         private def build_check(site : Config::Site, commit : String?, template_commit : String) : Check
           name = "#{site.id} build"

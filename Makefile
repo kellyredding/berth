@@ -1,8 +1,10 @@
 .PHONY: all audit check build dev test lint format clean \
-        cli-build cli-check cli-dev cli-test cli-lint cli-format cli-install cli-clean \
-        app-check
+        cli-build cli-check cli-dev cli-test cli-lint cli-format cli-clean \
+        app-check wiring-check
 
-APP_DIR := BerthApp
+# ReleaseKit's test marker, for every target: an install a test reaches goes
+# only into a sandboxed HOME, or is refused.
+export RK_SANDBOX := 1
 
 all: cli-build
 
@@ -22,31 +24,52 @@ cli-dev:     ; $(MAKE) -C tools/berth dev
 cli-test:    ; $(MAKE) -C tools/berth test
 cli-lint:    ; $(MAKE) -C tools/berth lint
 cli-format:  ; $(MAKE) -C tools/berth format
-cli-install: ; $(MAKE) -C tools/berth install
 cli-clean:   ; $(MAKE) -C tools/berth clean
 
 # --- Swift app ---
 
-# Fails rather than passing while there is no app, so a green app-check always
-# means an app was built and smoke-checked.
+# A release gate: its last line records it for a release of this same tree.
 app-check:
-ifeq ($(wildcard $(APP_DIR)/Makefile),)
-	@echo "app-check: there is no $(APP_DIR)/ yet, so there is no app to build or check" >&2
-	@exit 1
-else
-	$(MAKE) -C $(APP_DIR) check
-endif
+	$(MAKE) -C BerthApp check
+	@$(RK_GATE_PASSED)
+
+# --- ReleaseKit ---
+
+# releasekit-check, install-test, forwarder-test and full-check, as in every app.
+include vendor/ReleaseKit/releasekit.mk
+RK_INSTALL_TEST_ARGS = --expect .berth/bin/berth --expect .berth/template/Berth.app \
+  --expect .berth/libexec/bin/lib/sign-app.sh --expect .berth/installed-manifest.json \
+  --version-cmd .local/bin/berth --helper .berth/bin/releasekit-update \
+  --retired .berth/libexec/sign-app.sh \
+  --keep .berth/config.json --keep .berth/denylist.txt --keep .berth/runtime/logs/mail.log \
+  --keep Applications/Mail.app/Contents/Info.plist
+RK_FORWARDER_TEST_ARGS = --app Berth --doctor tools/berth/build/berth
+RK_FULL_CHECK_UNIT = check
+RK_FULL_CHECK_APP = app-check
+RK_FULL_CHECK_INSTALL = install-test
+# Set outside, each has the audit check less than it says.
+RK_GATE_VARIABLES = BERTH_DENYLIST BERTH_ALLOW_NO_DENYLIST
+
+# bin/package and bin/release source this copy's cores, name no key or approval
+# source of Berth's own, and a release is approved by Berth's name alone.
+wiring-check:
+	env -u RK_KEY_SOURCE_PATH -u RK_APPROVAL_SOURCE_PATH vendor/ReleaseKit/scripts/wiring-check --sandbox \
+	    --key-source none --approval-source none --names "Berth, berth" --other-apps "" \
+	    --approves "release Berth" --refuses "release it now"
 
 # --- Aggregates ---
 
 build: cli-build
 clean: cli-clean
 
-# `check` is the audit and the CLI's gate, and `app-check` the app's; a change
-# touching both sides needs both. Delegated rather than restated, so the steps
-# cannot drift.
-check:  audit
-	$(MAKE) cli-check
+# `check` is the audit, ReleaseKit's checks and the CLI's, and `app-check` the
+# app's; a change touching both sides needs both. forwarder-test runs the dev
+# binary cli-check builds, so it comes after. A release gate, as app-check is.
+check: audit
+	@env -u MAKEFLAGS -u MFLAGS vendor/ReleaseKit/bin/keychain-list-guard \
+	    vendor/ReleaseKit/bin/side-by-side releasekit-check wiring-check cli-check
+	@$(MAKE) --no-print-directory forwarder-test
+	@$(RK_GATE_PASSED)
 dev:    cli-dev
 test:   cli-test
 lint:   cli-lint

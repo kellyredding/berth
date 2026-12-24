@@ -2,8 +2,8 @@ name: BerthApp
 options:
   bundleIdPrefix: com.kellyredding
   deploymentTarget:
-    # The oldest macOS a release is tried on. tools/berth/Makefile and
-    # install.sh hold the same floor, and bin/package checks both products.
+    # The oldest macOS a release is tried on: install.app.sh's RK_MIN_MACOS,
+    # which bin/package holds both products to.
     macOS: "15.0"
 
 targets:

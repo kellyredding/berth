@@ -5,7 +5,8 @@ module Berth
     USAGE = <<-TEXT
       berth — web pages as standalone Mac apps
 
-      Usage: berth <command> [options]      (every command but update takes --json)
+      Usage: berth <command> [options]
+      Every command but update and doctor takes --json.
 
       Sites (the config; no app needed):
         sites list                      Every site, its name and URL
@@ -25,7 +26,7 @@ module Berth
       Health:
         doctor                          Check the install, the config and each site's app
         version                         Print the version
-        update [--version X.Y.Z | --local [PATH]] [--preview] [--force] [--no-sites]
+        update [--version X.Y.Z | --local [PATH]] [--preview] [--force]
                                         Install a release, then rebuild every site app
 
       SITE is a site's name in the config (`mail`), not its display name.
@@ -69,6 +70,10 @@ module Berth
           Commands::Signin.run(rest)
         when "update"
           Commands::Update.run(rest)
+        when Commands::Update::AFTER
+          Commands::Update.after(rest.first? || "")
+        when Commands::Doctor::OWN_CHECKS
+          Commands::Doctor.own_checks((rest.first? || "0").to_i)
         else
           raise UsageError.new("unknown command #{command.inspect}")
         end

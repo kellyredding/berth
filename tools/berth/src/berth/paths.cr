@@ -48,7 +48,7 @@ module Berth
     end
 
     def installed_sign_script : Path
-      root / "libexec" / "sign-app.sh"
+      root / "libexec" / "bin" / "lib" / "sign-app.sh"
     end
 
     def applications_dir : Path

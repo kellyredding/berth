@@ -81,10 +81,11 @@ module Berth
         site.app
       end
 
-      # Beside the app, so the swap is a rename on one volume. Launch Services
-      # registers it anyway (seen on macOS 26.6), so `swap` unregisters it.
+      # Beside the app, so the swap is a rename on one volume, and named *.app,
+      # the only folder ReleaseKit signs as a bundle. Launch Services registers
+      # it (seen on macOS 26.6), so `swap` unregisters it.
       def staging : Path
-        app.parent / ".#{app.basename}.berth-new"
+        app.parent / ".berth-new.#{app.basename}"
       end
 
       def old : Path
@@ -111,7 +112,7 @@ module Berth
       if site = plist["BerthSite"]
         raise Error.new("#{path} is not a Berth template: it is a site app (BerthSite #{site})")
       end
-      Template.new(path, plist["CFBundleShortVersionString"], plist["BerthBuildCommit"])
+      Template.new(path, plist["CFBundleShortVersionString"], plist["RKBuildCommit"])
     end
 
     # Refuses `--sign op` when either variable is unset, empty or malformed,
@@ -180,7 +181,7 @@ module Berth
     end
 
     # The Info.plist keys that make a copy of the template one site's app.
-    # The template's version and BerthBuildCommit are left as they are.
+    # The template's version and RKBuildCommit are left as they are.
     def stamp(site : Config::Site, app : Path) : Nil
       plist = MacOS::InfoPlist.new(app)
       plist["CFBundleIdentifier"] = site.bundle_id
@@ -263,9 +264,6 @@ module Berth
       status = Process.run(script.to_s, [signing.label] + plans.map(&.staging.to_s),
         input: Process::Redirect::Inherit, output: STDERR, error: STDERR)
       return if status.success?
-      if status.exit_code? == ExitCode::NOT_PERMITTED
-        raise NotPermitted.new("1Password did not provide the signing identity; nothing was installed")
-      end
       raise Error.new("signing failed (#{describe(status)}); nothing was installed")
     rescue error : File::Error | IO::Error
       raise Error.new("could not run #{script}: #{error.message}")

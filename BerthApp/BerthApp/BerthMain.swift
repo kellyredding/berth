@@ -108,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func showAbout(_ sender: Any?) {
-        let build = BuildLabel.text(commit: Bundle.main.object(forInfoDictionaryKey: "BerthBuildCommit"))
+        let build = BuildLabel.text(commit: Bundle.main.object(forInfoDictionaryKey: "RKBuildCommit"))
         var options: [NSApplication.AboutPanelOptionKey: Any] = [
             .credits: NSAttributedString(
                 string: model.map { "\($0.site) · \(build)" } ?? build,

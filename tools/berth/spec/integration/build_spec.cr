@@ -42,7 +42,7 @@ describe "berth sites build" do
       docs["CFBundleDisplayName"].should eq("Docs")
       docs["BerthSite"].should eq("docs")
       docs["CFBundleShortVersionString"].should eq("0.1.0")
-      docs["BerthBuildCommit"].should eq("abc123def456")
+      docs["RKBuildCommit"].should eq("abc123def456")
       docs["CFBundleExecutable"].should eq("Berth")
       docs.as_h.has_key?("CFBundleURLTypes").should be_false
 
@@ -64,8 +64,8 @@ describe "berth sites build" do
       build(sandbox, ["mail", "docs", "mail"]).exit_code.should eq(0)
       calls = sandbox.calls("sign")
       calls.size.should eq(1)
-      calls.first.should eq("op #{sandbox.applications}/.Mail.app.berth-new #{sandbox.applications}/.Docs.app.berth-new")
-      sandbox.calls("codesign").should contain("--verify --strict #{sandbox.applications}/.Docs.app.berth-new")
+      calls.first.should eq("op #{sandbox.applications}/.berth-new.Mail.app #{sandbox.applications}/.berth-new.Docs.app")
+      sandbox.calls("codesign").should contain("--verify --strict #{sandbox.applications}/.berth-new.Docs.app")
     end
   end
 
@@ -77,7 +77,7 @@ describe "berth sites build" do
       result = build(sandbox, ["docs"])
       result.exit_code.should eq(0), result.stderr
       sandbox.calls("lsregister").should eq([
-        "-u #{sandbox.applications}/.Docs.app.berth-new",
+        "-u #{sandbox.applications}/.berth-new.Docs.app",
         "-u #{sandbox.applications}/.Docs.app.berth-old",
         "-f #{sandbox.applications}/Docs.app",
         "-dump",
@@ -124,7 +124,7 @@ describe "berth sites build" do
       result.json["sites"][0]["action"].should eq("replace")
       result.json["sites"][0]["registered"].should eq(true)
       File.exists?((old / "Contents" / "stale").to_s).should be_false
-      SpecHelper.plist(old)["BerthBuildCommit"].should eq("abc123def456")
+      SpecHelper.plist(old)["RKBuildCommit"].should eq("abc123def456")
       applications(sandbox).should eq(["Docs.app"])
     end
   end
@@ -140,8 +140,8 @@ describe "berth sites build" do
       result.exit_code.should eq(0), result.stderr
       result.stdout.should contain("  replaced a link to #{target}; its target is untouched\n")
       File.symlink?((sandbox.applications / "Docs.app").to_s).should be_false
-      SpecHelper.plist(sandbox.applications / "Docs.app")["BerthBuildCommit"].should eq("abc123def456")
-      SpecHelper.plist(target).as_h.has_key?("BerthBuildCommit").should be_false
+      SpecHelper.plist(sandbox.applications / "Docs.app")["RKBuildCommit"].should eq("abc123def456")
+      SpecHelper.plist(target).as_h.has_key?("RKBuildCommit").should be_false
       File.read((target / "Contents" / ".fake-signature").to_s).should eq("Berth Release Signing\ncom.kellyredding.berth.docs\n")
     end
   end
@@ -240,19 +240,13 @@ describe "berth sites build" do
       result.stderr.should contain("WARNING: --sign adhoc signs with no identity")
       result.stderr.should contain("forget its notification permission and login")
       result.stdout.should contain("(com.kellyredding.berth.docs), signed ad hoc\n")
-      sandbox.calls("sign").should eq(["adhoc #{sandbox.applications}/.Docs.app.berth-new"])
+      sandbox.calls("sign").should eq(["adhoc #{sandbox.applications}/.berth-new.Docs.app"])
     end
   end
 
-  it "installs nothing when 1Password declines or the signature is not the release identity's" do
+  it "installs nothing when the signing fails or the signature is not the release identity's" do
     SpecHelper.sandbox do |sandbox|
       sandbox.write_template
-      declined = build(sandbox, ["--all", "--json"], {"FAKE_SIGN_EXIT" => "4"})
-      declined.exit_code.should eq(4)
-      declined.json["code"].should eq("not_permitted")
-      declined.stderr.should contain("1Password did not provide the signing identity; nothing was installed")
-      applications(sandbox).should be_empty
-
       failed = build(sandbox, ["docs"], {"FAKE_SIGN_EXIT" => "1"})
       failed.exit_code.should eq(1)
       failed.stderr.should contain("signing failed (exit 1); nothing was installed")
@@ -404,12 +398,12 @@ describe "berth sites build" do
       status = Process.run(installed.to_s, ["sites", "build", "docs", "--preview"],
         env: sandbox.env.merge(unset), output: stdout, error: stderr)
       status.exit_code.should eq(1)
-      stderr.to_s.should contain("no signing script; looked for #{sandbox.root}/libexec/sign-app.sh")
+      stderr.to_s.should contain("no signing script; looked for #{sandbox.root}/libexec/bin/lib/sign-app.sh")
 
-      SpecHelper.write_executable(sandbox.root / "libexec" / "sign-app.sh", "#!/bin/sh\n")
+      SpecHelper.write_executable(sandbox.root / "libexec" / "bin" / "lib" / "sign-app.sh", "#!/bin/sh\n")
       stdout = IO::Memory.new
       Process.run(installed.to_s, ["sites", "build", "docs", "--preview"], env: sandbox.env.merge(unset), output: stdout)
-      stdout.to_s.should contain("with #{sandbox.root}/libexec/sign-app.sh\n")
+      stdout.to_s.should contain("with #{sandbox.root}/libexec/bin/lib/sign-app.sh\n")
     end
   end
 end

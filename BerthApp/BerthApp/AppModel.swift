@@ -59,7 +59,7 @@ final class AppModel: ObservableObject {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
 
-    var buildLabel: String { BuildLabel.text(commit: Bundle.main.object(forInfoDictionaryKey: "BerthBuildCommit")) }
+    var buildLabel: String { BuildLabel.text(commit: Bundle.main.object(forInfoDictionaryKey: "RKBuildCommit")) }
 
     var displayName: String { configStore.config?.name ?? site }
 
