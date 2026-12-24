@@ -69,8 +69,9 @@ overrides it was given reach the CLI too, except `PATH`:
 Dock has launchd's minimal `PATH`, and `berth signin` runs `op` from `PATH`.
 
 The last three rows are the CLI's alone; the app never builds or signs.
-The template is never launched: it shows no site. Each site app creates the
-runtime directories it needs; the CLI never assumes they exist.
+The template is never registered with Launch Services or launched. Each site
+app creates the runtime directories it needs; the CLI never assumes they
+exist.
 
 The config path may be a symlink (into a private dotfiles repository, say).
 Every write resolves the link and replaces the real file, never the link: a
@@ -173,15 +174,18 @@ certificate before anything is replaced, and installs under `~/.berth`:
 |---|---|
 | `~/.berth/bin/berth` | The CLI; `~/.local/bin/berth` links to it |
 | `~/.berth/bin/releasekit-update` | The update helper, never linked |
-| `~/.berth/template/Berth.app` | The template, registered with Launch Services there |
+| `~/.berth/template/Berth.app` | The template |
 | `~/.berth/libexec/` | The signing script and what it reads, replaced whole |
 | `~/.berth/installed-manifest.json` | The archive's `manifest.json`, written last, so a record names only an install that finished |
 
-It never touches the config, the denylist, the runtime directory,
-`~/Applications` or any site app, and never launches or quits anything. With
-`BERTH_ROOT` set to another folder it refuses, as a test's would. It ends by
-saying how to build the site apps, unless `berth update` ran it
-(`BERTH_INSTALL_FROM_UPDATE`), which rebuilds them itself.
+The template is never registered with Launch Services: any registration of it,
+or of anything beside it, is removed (`lsregister -u`), except under
+`--no-register`, which leaves Launch Services alone. The installer never
+touches the config, the denylist, the runtime directory, `~/Applications` or
+any site app, and never launches or quits anything. With `BERTH_ROOT` set to
+another folder it refuses, as a test's would. It ends by saying how to build
+the site apps, unless `berth update` ran it (`BERTH_INSTALL_FROM_UPDATE`),
+which rebuilds them itself.
 
 ### `berth update [--version X.Y.Z | --local [PATH]] [--preview] [--force]`
 
@@ -194,8 +198,9 @@ saying how to build the site apps, unless `berth update` ran it
   build; it never signs ad hoc. It never restarts a site app: the build names
   each running one, which keeps its old build. The rebuild says how it went,
   and never changes the update's exit status, the install's.
-- To install and leave the site apps for later, run it with a signing variable
-  empty: `BERTH_SIGNING_OP_ITEM= berth update`.
+- To install and leave the site apps for later, run the README's install
+  command instead (`curl -fsSL …/HEAD/install.sh | bash`): the installer never
+  builds or signs a site app. `berth sites build --all` rebuilds them later.
 - It has no `--json` output.
 
 ### `berth doctor`
@@ -207,6 +212,7 @@ the config, each site's app, and in an install:
 
 | Check | Fails when |
 |---|---|
+| `template registered` | Warns for each registration of the template, or of anything beside it |
 | `sign script` | `<root>/libexec/bin/lib/sign-app.sh` is missing or not executable |
 | `SITE build` | Warns when a built site app's `RKBuildCommit` is not the installed template's: rebuild with `berth sites build --all` |
 

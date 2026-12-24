@@ -87,12 +87,13 @@ refuses (exit 2) before copying anything. `--sign adhoc` needs neither.
 
 **Health:** `doctor` runs ReleaseKit's check of the install
 (`releasekit-update --doctor`: the record, the CLI, the update helper and the
-template, and their signatures), then checks the config; that the signing
-script is there; and, for each site, its app: built and stamped
-for the site, built from the installed template (else rebuild with `berth
-sites build --all`), signed by the release certificate, Berth Release Signing
-(ad hoc warns), known to Launch Services (another registered copy warns), and
-running. It has no `--json`. `version` prints the version.
+template, and their signatures), then checks the config; that Launch Services
+does not know the template, and that the signing script is there; and, for
+each site, its app: built and stamped for the site, built from the installed
+template (else rebuild with `berth sites build --all`), signed by the release
+certificate, Berth Release Signing (ad hoc warns), known to Launch Services
+(another registered copy warns), and running. It has no `--json`. `version`
+prints the version.
 
 **Updating:** `update [--version X.Y.Z | --local [PATH]] [--preview] [--force]`
 is ReleaseKit's `releasekit-update`, beside the installed CLI, which runs the

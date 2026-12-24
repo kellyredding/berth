@@ -12,9 +12,10 @@ RK_ROOT_DIR="$HOME/.berth"
 RK_MIN_MACOS=15
 RK_ARCHS="arm64 x86_64"
 RK_HELPERS="releasekit-update"
-# The template every site app is copied from, never one of the person's apps.
+# The template every site app is copied from, never one of the person's apps, so
+# never registered with Launch Services either (rk_before_record, below).
 RK_APPS_DIR="$RK_ROOT_DIR/template"
-RK_LAUNCH_SERVICES=true
+RK_LAUNCH_SERVICES=false
 RK_OPEN_COMMAND="berth open SITE"
 # sign-app.sh, which `berth sites build` signs site apps with, and what it reads.
 RK_INSTALLED_PATHS="libexec"
@@ -22,6 +23,30 @@ RK_CERTIFICATE="certificates/release.der"
 RK_IDENTITY="Berth Release Signing"
 # The CLI reads its root from BERTH_ROOT, which the specs point at a sandbox.
 RK_ROOT_VAR="BERTH_ROOT"
+
+# The template is not an app anyone opens, and must never be offered a link:
+# undoes a registration something else made, of it or of anything staged beside
+# it. A sandbox's install (RK_REGISTER false) reads and changes none.
+# shellcheck disable=SC2329 # ReleaseKit's hook, called by install-core.sh
+rk_before_record() {
+  $RK_REGISTER || return 0
+  local lsregister dump path
+  # Not on PATH but in a test's sandbox, whose stand-in is used.
+  lsregister="$(command -v lsregister || true)"
+  lsregister="${lsregister:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}"
+  if ! dump="$("$lsregister" -dump </dev/null 2>/dev/null)"; then
+    rk_step "Could not read Launch Services' registrations; run berth doctor to check the template is not registered"
+    return 0
+  fi
+  while IFS= read -r path; do
+    [[ "$path" == "$RK_APPS_DIR"/* ]] || continue
+    if "$lsregister" -u "$path" </dev/null >/dev/null 2>&1; then
+      rk_step "Unregistered $path from Launch Services"
+    else
+      rk_step "Could not unregister $path from Launch Services; run lsregister -u on it"
+    fi
+  done < <(printf '%s\n' "$dump" | sed -n 's/^path: *\(.*\) (0x[0-9a-f]*)$/\1/p' | sort -u)
+}
 
 # `berth update` rebuilds the site apps itself, and says so.
 # shellcheck disable=SC2329 # ReleaseKit's hook, called by install-core.sh

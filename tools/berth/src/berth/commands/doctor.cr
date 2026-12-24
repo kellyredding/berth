@@ -20,8 +20,9 @@ module Berth
 
         Then the config: its path, where its symlink resolves, whether it is a
         file or the built-in starter, and whether it is valid JSON and a valid
-        config, with its warnings; and, in an install, whether
-        the script that signs site apps is there.
+        config, with its warnings; and, in an install, that Launch Services
+        does not know the template, and whether the script that signs site
+        apps is there.
 
         Then, for each site, its app at ~/Applications/NAME.app: whether it is
         built and names this site, whether it was built from the installed
@@ -72,7 +73,10 @@ module Berth
           nil
         end
         installed = File.file?(Paths.installed_manifest.to_s)
-        checks << sign_script_check if installed
+        if installed
+          registrations.try { |found| template_registered_checks(checks, found) }
+          checks << sign_script_check
+        end
         template_commit = installed ? MacOS::InfoPlist.new(Paths.template_app)["RKBuildCommit"] : nil
         model.try { |valid| SiteAppChecks.run(valid, checks, registrations, template_commit) }
 
@@ -84,6 +88,25 @@ module Berth
 
         return status unless status == ExitCode::OK
         checks.any?(&.level.fail?) ? ExitCode::FAILED : ExitCode::OK
+      end
+
+      # The template, or anything install.sh stages beside it, which must never
+      # open or be offered links.
+      private def template_registered_checks(checks : Array(Check),
+                                             registrations : Array(MacOS::LaunchServices::Registration)) : Nil
+        name = "template registered"
+        dir = Paths.template_app.parent.to_s
+        dirs = [dir]
+        dirs << File.realpath(dir) if Dir.exists?(dir)
+        paths = registrations.map(&.path).select { |path| dirs.any? { |place| path.starts_with?("#{place}/") } }.uniq
+        if paths.empty?
+          checks << Check.new(Level::Ok, name, "no: Launch Services does not know the template")
+        end
+        paths.each do |path|
+          checks << Check.new(Level::Warn, name,
+            "Launch Services knows the template at #{path}, which must never open or be offered links; " \
+            "`lsregister -u #{path}` unregisters it, as the next install does")
+        end
       end
 
       private def sign_script_check : Check

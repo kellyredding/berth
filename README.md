@@ -61,9 +61,11 @@ berth update --preview  # what would change
 
 `--version X.Y.Z` installs that release, and `--local [PATH]` packages and
 installs a Berth checkout. Without the two signing variables the update still
-installs, and says to set them and run `berth sites build --all`. `berth
-doctor` checks the install: the CLI and the template against the install
-record, and whether each site app was built from the installed template.
+installs, and says to set them and run `berth sites build --all`. To update
+Berth and leave the site apps alone, run the install command above instead;
+`berth sites build --all` rebuilds them later. `berth doctor` checks the
+install: the CLI and the template against the install record, and whether each
+site app was built from the installed template.
 
 ## Config
 

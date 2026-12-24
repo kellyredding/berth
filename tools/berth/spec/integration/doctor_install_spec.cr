@@ -21,7 +21,7 @@ describe "berth doctor in an install" do
       ok = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "0"} of String => String?, binary: cli.to_s)
       ok.exit_code.should eq(0), ok.stdout
       ok.stdout.should start_with("helper --doctor --apps-dir #{sandbox.root}/template\n\nok    config path")
-      ok.stdout.should contain("ok    sign script  #{sandbox.root}/libexec/bin/lib/sign-app.sh\n")
+      named(ok, "sign script").should eq([{"ok", "#{sandbox.root}/libexec/bin/lib/sign-app.sh"}])
 
       off = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "1"} of String => String?, binary: cli.to_s)
       off.exit_code.should eq(1)
@@ -30,8 +30,28 @@ describe "berth doctor in an install" do
       File.delete((sandbox.root / "libexec" / "bin" / "lib" / "sign-app.sh").to_s)
       own = SpecHelper.run(sandbox, ["doctor"], {"FAKE_DOCTOR_EXIT" => "0"} of String => String?, binary: cli.to_s)
       own.exit_code.should eq(1)
-      own.stdout.should contain("FAIL  sign script  #{sandbox.root}/libexec/bin/lib/sign-app.sh is missing; `berth sites build " \
-                                "--sign op` needs it, and `berth update` installs it again")
+      named(own, "sign script").should eq(
+        [{"FAIL", "#{sandbox.root}/libexec/bin/lib/sign-app.sh is missing; `berth sites build --sign op` needs it, " \
+                  "and `berth update` installs it again"}])
+    end
+  end
+
+  it "warns when Launch Services knows the template, which must never open or be offered links" do
+    SpecHelper.sandbox do |sandbox|
+      SpecHelper.write_install(sandbox)
+      sandbox.register([{"/Applications/Other.app", "com.example.other"}])
+      named(own_checks(sandbox), "template registered").should eq(
+        [{"ok", "no: Launch Services does not know the template"}])
+
+      staged = "#{sandbox.root}/template/Berth.app.new"
+      sandbox.register([{sandbox.template.to_s, "com.kellyredding.berth"}, {staged, "com.kellyredding.berth"}])
+      result = own_checks(sandbox)
+      result.exit_code.should eq(0)
+      named(result, "template registered").should eq([sandbox.template.to_s, staged].map do |path|
+        {"warn", "Launch Services knows the template at #{path}, which must never open or be offered links; " \
+                 "`lsregister -u #{path}` unregisters it, as the next install does"}
+      end)
+      sandbox.calls("lsregister").should eq(["-dump", "-dump"])
     end
   end
 
@@ -58,6 +78,7 @@ describe "berth doctor in an install" do
     SpecHelper.sandbox do |sandbox|
       SpecHelper.write_site_app(sandbox.applications / "Docs.app", "docs", commit: "0ld0ld0ld0ld")
       named(own_checks(sandbox), "docs build").should be_empty
+      named(own_checks(sandbox), "template registered").should be_empty
     end
   end
 end
