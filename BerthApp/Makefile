@@ -10,8 +10,10 @@ LSREGISTER     := /System/Library/Frameworks/CoreServices.framework/Versions/Cur
 FIXTURE        := $(abspath ../fixtures/export.json)
 ICON_SET       := BerthApp/Assets.xcassets/AppIcon.appiconset
 
-XCODEBUILD     = xcodebuild -project BerthApp.xcodeproj -derivedDataPath $(DERIVED_DATA) \
-                   MARKETING_VERSION=$(VERSION)
+# Xcode saves the environment it is given in its build folder, so clean-env
+# leaves the shell's credentials out of it.
+XCODEBUILD     = ../bin/clean-env xcodebuild -project BerthApp.xcodeproj \
+                   -derivedDataPath $(DERIVED_DATA) MARKETING_VERSION=$(VERSION)
 
 .PHONY: all generate validate-js build smoke check release clean icon
 
