@@ -11,6 +11,5 @@ check every bullet against its commit, and let the maintainer edit it.
 `bin/release` puts install steps and a line about rebuilding site apps above
 it, and publishes the result as the GitHub release's description, under
 "What's new". The repository is public, so the notes name no real site,
-account or person: `bin/release` runs the disclosure audit
-(`scripts/check-disclosure.sh --file`, with the literal denylist) over this
-file and over the description before it tags anything.
+account or person: `make check`, which every release runs, audits them with
+every other tracked file.

@@ -11,8 +11,9 @@ the app.
 make check   # lint + dev build + specs (the specs run the dev binary)
 make dev     # build/berth, unoptimized
 make build   # build/berth, release
-make install # check, build, copy to ~/.berth/bin/berth, link onto ~/.local/bin
 ```
+
+`berth update --local` installs a checkout's build.
 
 The version comes from the repository's `VERSION` file and the starter
 config from `config/starter.json`, both read at compile time. The binary
@@ -21,9 +22,9 @@ which load Homebrew's libcrypto.
 
 ## Commands
 
-Every command except `update` takes `--json`. On failure the message goes to
-stderr, and with `--json` the failure is also printed on stdout as
-`{"ok": false, "error", "code", …}`.
+Every command except `update` and `doctor` takes `--json`. On failure the
+message goes to stderr, and with `--json` the failure is also printed on
+stdout as `{"ok": false, "error", "code", …}`.
 
 **Config** (no app needed): `sites list|show|add|set|remove`,
 `config path|show|validate|export|init`. `sites add SITE --name NAME --url
@@ -70,8 +71,8 @@ berth sites build docs --template BerthApp/build/Build/Products/Release/Berth.ap
 ```
 
 The signing script is `bin/lib/sign-app.sh`. A CLI built in a checkout runs
-the checkout's copy; an installed one runs `~/.berth/libexec/sign-app.sh`;
-`BERTH_SIGN_SCRIPT` overrides both.
+the checkout's copy; an installed one runs
+`~/.berth/libexec/bin/lib/sign-app.sh`; `BERTH_SIGN_SCRIPT` overrides both. It signs over ReleaseKit's `sign.sh`.
 
 `--sign op` needs two variables naming where the identity lives in
 1Password. Set them in your own shell profile; Berth has no defaults:
@@ -84,25 +85,23 @@ export BERTH_SIGNING_OP_ITEM='op://<vault>/<item>'          # the identity's ite
 Without either, or with an item that is not `op://VAULT/ITEM`, the build
 refuses (exit 2) before copying anything. `--sign adhoc` needs neither.
 
-**Health:** `doctor` checks the config; the install, against the record
-install.sh leaves (`~/.berth/installed-manifest.json`): the installed CLI's
-checksum, the template's build commit and signer, that Launch Services does
-not know the template, and that `libexec/sign-app.sh` is there (no record, as
-in a checkout, warns); and, for each site, its app: built and stamped for the
-site, built from the installed template (else rebuild with `berth sites build
---all`), signed by the release certificate, Berth Release Signing (ad hoc
-warns), known to Launch Services (another registered copy, or a development
-build, warns), and running. `version` prints the version.
+**Health:** `doctor` runs ReleaseKit's check of the install
+(`releasekit-update --doctor`: the record, the CLI, the update helper and the
+template, and their signatures), then checks the config; that the signing
+script is there; and, for each site, its app: built and stamped
+for the site, built from the installed template (else rebuild with `berth
+sites build --all`), signed by the release certificate, Berth Release Signing
+(ad hoc warns), known to Launch Services (another registered copy warns), and
+running. It has no `--json`. `version` prints the version.
 
-**Updating:** `update [--version X.Y.Z | --local [PATH]] [--preview] [--force]
-[--no-sites]` downloads `install.sh` from the repository's `main` into memory
-and runs it only when the download succeeded (`--local` runs a checkout's
-`bin/package --local`, then its `install.sh --from`). When that installed
-something, the newly installed CLI runs `sites build --all`, signing every
-site app with one 1Password approval; without the signing variables it
-installs and says to run that build once they are set. It never signs ad hoc
-and never restarts a site app. It has no `--json`; it exits with the
-installer's, packager's or build's exit code when one fails.
+**Updating:** `update [--version X.Y.Z | --local [PATH]] [--preview] [--force]`
+is ReleaseKit's `releasekit-update`, beside the installed CLI, which runs the
+repository's `install.sh` (`--local` runs a checkout's `bin/package --local`,
+then its `install.sh --from`). When that installed something, the newly
+installed CLI runs `sites build --all`, signing every site app with one
+approval; without the signing variables it says to run that build once they
+are set. It never signs ad hoc and never restarts a site app. It has no
+`--json`, and exits with the install's status; the rebuild says how it went.
 
 Run `berth <command> --help` for each command's options.
 
@@ -138,13 +137,13 @@ directory.
 | Root | `~/.berth` | `BERTH_ROOT` |
 | Config | `<root>/config.json` | `BERTH_CONFIG` |
 | Runtime dir | `<root>/runtime` | `BERTH_RUNTIME_DIR` |
-| CLI binary | `<root>/bin/berth` | `BERTH_BINARY` (for the apps; install.sh and `doctor` always use `<root>/bin/berth`) |
+| CLI binary | `<root>/bin/berth` | `BERTH_BINARY` (for the apps alone) |
 | Template | `<root>/template/Berth.app` | — |
 | Install record | `<root>/installed-manifest.json` | — |
 | Site apps | `~/Applications` | `BERTH_APPLICATIONS_DIR` |
 | The program that launches an app | `/usr/bin/open` | `BERTH_OPEN` |
 | 1Password's CLI | `op` on `PATH` | `BERTH_OP` |
-| Signing script | the checkout's `bin/lib/sign-app.sh`, else `<root>/libexec/sign-app.sh` | `BERTH_SIGN_SCRIPT` |
+| Signing script | the checkout's `bin/lib/sign-app.sh`, else `<root>/libexec/bin/lib/sign-app.sh` | `BERTH_SIGN_SCRIPT` |
 | `codesign`, `sips`, `iconutil`, `lsregister` | the system's | `BERTH_CODESIGN`, `BERTH_SIPS`, `BERTH_ICONUTIL`, `BERTH_LSREGISTER` |
 
 Specs point all of these at temporary directories and stand-ins, and never

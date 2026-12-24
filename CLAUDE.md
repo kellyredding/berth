@@ -61,49 +61,51 @@ release notes, before it is published.
   deliberate exception to the general git workflow; do not open PRs here.
 - Kelly releases with `bin/release`. **Agents never tag, publish or push a
   release unless Kelly asks for it in his own words.**
-- The version lives only in `VERSION`. The CLI reads it at compile time and
-  `bin/package` stamps it into the app; never type a version anywhere else.
-  `tools/berth/shard.yml` repeats the version: change it in the same bump.
+- The version lives only in `VERSION`, repeated in `tools/berth/shard.yml` by
+  a bump. The CLI reads it at compile time and `bin/package` stamps it into
+  the app; never type a version anywhere else.
 
 ## Releasing and installing
 
 `docs/contract.md`, "Releases and installs", has the archive, the manifest,
 the install layout and what `update` and `doctor` do.
 
+- **ReleaseKit does it.** `vendor/ReleaseKit/` holds its scripts, never edited
+  here; [its README](https://github.com/kellyredding/ReleaseKit) describes them,
+  and `bin/vendor`, from a ReleaseKit checkout, writes a newer copy. Berth keeps its names (`install.app.sh`,
+  `bin/lib/app.sh`, `bin/lib/signing.sh`), its choices (`releasekit.conf`) and
+  its hooks (in `bin/package`, `bin/release` and `install.app.sh`).
+- **`install.sh` is assembled:** edit `install.app.sh`, then run
+  `vendor/ReleaseKit/bin/assemble`. `make check` fails when they differ.
 - **A release:** an agent drafts `release-notes/vX.Y.Z.md` (see
   `release-notes/README.md`) and the `VERSION` bump as the last commit on
-  `development`; Kelly fast-forwards `main`, pushes it, and runs `bin/release
-  --dry-run`, reads the printed description, then `bin/release`. It refuses
-  off `main`, when `main` is not `origin/main`, on a dirty tree, without the
-  notes, when the tag points elsewhere, and when `BERTH_ALLOW_NO_DENYLIST` is
-  set; it runs `make check` (the audit with the real denylist) and `make
-  app-check`, packages with `--sign op`, verifies the archive, and audits the
-  notes and the generated description with `scripts/check-disclosure.sh
-  --file` before tagging or printing anything. A rerun after a dry run of the
-  same commit reuses its archive; `--fresh` rebuilds.
-- **`bin/package [--local] [--sign op|adhoc] [--out DIR]`** builds the CLI and
-  the template, stamps them, signs both through `bin/lib/sign-app.sh` and
-  writes the archive to `dist/` (ignored). `--sign op` is the default and
-  needs the signing variables; it never falls back to ad hoc. It refuses a CLI
-  that links anything outside `/usr/lib`. `--local --sign adhoc` checks
-  packaging only: `install.sh` refuses that archive.
+  `development`; `main` is fast-forwarded to it and pushed, then `bin/release
+  --dry-run`, its description read, then `bin/release`. It runs `make check`
+  (the audit with the real denylist) and `make app-check` unless they passed
+  on this same tree, and refuses with `BERTH_DENYLIST` or
+  `BERTH_ALLOW_NO_DENYLIST` set. `bin/release --help` has the rest.
+- **`install.sh` goes live with the push to `main`,** the branch every install
+  and update fetches it from, before the release it installs is published.
 - **Development installs** go through the signed package path, never a link
   to a build: `berth update --local [PATH]` packages the checkout, installs it
-  and rebuilds every site app, which Kelly approves in 1Password.
+  and rebuilds every site app, which the signer approves.
+- **Check an install with `berth doctor`, never `berth update --doctor`,** which
+  looks for the template in `~/Applications` and calls it missing.
 - **Agents never run** `bin/release` without `--dry-run`, a real `berth
-  update`, or `bin/package --sign op`, unless Kelly asks for it in his own
-  words. Check the installer against an ad-hoc archive in a sandboxed `HOME`,
-  with `BERTH_LSREGISTER` pointing at a stand-in, and delete the sandbox
-  afterwards.
+  update`, or `bin/package` without `--sign adhoc`, unless Kelly asks for it in
+  his own words. `make install-test` packages ad hoc and checks the installer
+  in a sandboxed `HOME`.
 - `lipo -verify_arch` takes one architecture per call when the file comes
   first.
 
 ## Building and checking
 
 ```bash
-make check       # disclosure audit, then CLI: lint + build + specs
+make check       # disclosure audit, ReleaseKit's checks, then CLI: lint + build + specs
 make audit       # the disclosure audit alone
 make app-check   # app: build + smoke (BerthApp/Makefile's check)
+make install-test  # an ad hoc archive through install.sh, in a sandboxed HOME
+make full-check  # check and app-check side by side, then install-test
 ```
 
 - **`make check` does not build the app.** A change touching both sides
@@ -129,6 +131,9 @@ make app-check   # app: build + smoke (BerthApp/Makefile's check)
   (`BerthApp/build/Build/Products/Debug/Berth.app/Contents/MacOS/Berth`)
   directly, record its pid, and quit it by that pid. The app logs to
   `<runtime>/logs/<site>.log`.
+- **Every `xcodebuild` starts behind `vendor/ReleaseKit/bin/clean-env`,** since
+  Xcode saves the environment it is given, credentials included, in its build
+  folder; `make check` fails on a line without it.
 - The build unregisters `Berth.app` from Launch Services; after running a
   development build, unregister it again (`lsregister -u <path>`), so it
   never shadows an installed site app.
@@ -153,7 +158,10 @@ Signing reads the identity's 1Password account and item from
 which a maintainer sets in their own shell profile. **Neither has a default,
 and none may be added**: the repository names no account, vault or item.
 Without them `--sign op`, `sign-app.sh op` and `bin/signing-identity` refuse
-with exit 2. Specs set placeholder values and use the fake signing script.
+with exit 2. A signer with a key source exports `RK_KEY_SOURCE_PATH` in their
+profile too, and Berth names none. The certificate every signature is held to
+is `certificates/release.der`. Specs set placeholder values, unset the key
+source, and use the fake signing script or a `PATH` with no `op`.
 
 ## Do not
 
@@ -164,8 +172,7 @@ with exit 2. Specs set placeholder values and use the fake signing script.
   (`BERTH_ROOT`, `BERTH_CONFIG`, `BERTH_RUNTIME_DIR`, `BERTH_BINARY`,
   `BERTH_APPLICATIONS_DIR`), and so does every tool a build runs
   (`BERTH_SIGN_SCRIPT`, `BERTH_CODESIGN`, `BERTH_SIPS`, `BERTH_ICONUTIL`,
-  `BERTH_LSREGISTER`). `update` specs put stand-ins for `curl` and a
-  checkout's `bin/package` and `install.sh` on `PATH` or in a scratch
-  repository.
+  `BERTH_LSREGISTER`). `update` and `doctor` specs run a copy of the CLI beside
+  a stand-in `releasekit-update`.
 - Run `op` from specs, or put a secret in a spec, a log, a file or argv.
   Sign-in secrets travel only from `op`'s output to a site app's socket.

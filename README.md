@@ -28,7 +28,7 @@ handle `mailto:` links, and sign in from 1Password.
 macOS 15 or later, on Apple Silicon or Intel:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kellyredding/berth/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kellyredding/berth/HEAD/install.sh | bash
 ```
 
 Use the script, not a browser download: the apps are self-signed, and a
@@ -59,12 +59,11 @@ berth update            # the latest release, then every site app rebuilt
 berth update --preview  # what would change
 ```
 
-`--version X.Y.Z` installs that release, `--no-sites` skips the rebuild, and
-`--local [PATH]` packages and installs a Berth checkout. Without the two
-signing variables the update still installs, and says to set them and run
-`berth sites build --all`. `berth doctor` checks the install: the CLI and the
-template against the install record, and whether each site app was built from
-the installed template.
+`--version X.Y.Z` installs that release, and `--local [PATH]` packages and
+installs a Berth checkout. Without the two signing variables the update still
+installs, and says to set them and run `berth sites build --all`. `berth
+doctor` checks the install: the CLI and the template against the install
+record, and whether each site app was built from the installed template.
 
 ## Config
 
@@ -109,8 +108,8 @@ berth sites set mail --keep mail.example.com,accounts.example.com --notification
 berth config validate
 ```
 
-Every command except `update` takes `--json`. The file is strict JSON; edit
-it with the CLI, or by hand followed by `berth config validate`.
+Every command except `update` and `doctor` takes `--json`. The file is strict
+JSON; edit it with the CLI, or by hand followed by `berth config validate`.
 `docs/contract.md` has every key and rule.
 
 ## Development
@@ -118,6 +117,7 @@ it with the CLI, or by hand followed by `berth config validate`.
 ```bash
 make check       # disclosure audit, then the CLI gate: lint, build, specs
 make app-check   # app gate: build and the smoke check
+make full-check  # both side by side, then the installer's test
 ```
 
 `make check` does not build the app; a change touching both needs both.
@@ -133,9 +133,11 @@ your own shell profile, `BERTH_SIGNING_OP_ACCOUNT` (the account's sign-in
 address or ID) and `BERTH_SIGNING_OP_ITEM` (`op://<vault>/<item>`). Berth
 has no defaults for them; see `docs/contract.md`.
 
-`bin/package` builds the release archive (the CLI, the template and the
-signing script), `bin/release` publishes it from `main`, and `release-notes/`
-holds each version's notes.
+`bin/package` builds the release archive, `bin/release` publishes it from
+`main`, and `release-notes/` holds each version's notes. Both, the installer
+and `berth update` run on [ReleaseKit](https://github.com/kellyredding/ReleaseKit),
+vendored in `vendor/ReleaseKit/`; `install.sh` is assembled from
+`install.app.sh` by `vendor/ReleaseKit/bin/assemble`.
 
 ## License
 

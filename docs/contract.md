@@ -58,9 +58,9 @@ run against temporary directories.
 | Site apps | `~/Applications/<name>.app` | `BERTH_APPLICATIONS_DIR` (the directory) |
 | The program `berth open` launches an app with | `/usr/bin/open` | `BERTH_OPEN` (specs) |
 | 1Password's CLI, which `berth signin` reads with | `op` on `PATH` | `BERTH_OP` (specs) |
-| The signing script `berth sites build` runs | `<checkout>/bin/lib/sign-app.sh` for a CLI built in a checkout (`tools/berth/build/berth`), else `<root>/libexec/sign-app.sh` | `BERTH_SIGN_SCRIPT` (the only one tried when set) |
+| The signing script `berth sites build` runs | `<checkout>/bin/lib/sign-app.sh` for a CLI built in a checkout (`tools/berth/build/berth`), else `<root>/libexec/bin/lib/sign-app.sh` | `BERTH_SIGN_SCRIPT` (the only one tried when set) |
 | `codesign`, `sips`, `iconutil` | `/usr/bin/…` | `BERTH_CODESIGN`, `BERTH_SIPS`, `BERTH_ICONUTIL` (specs) |
-| `lsregister` | Launch Services' own, in `CoreServices.framework` | `BERTH_LSREGISTER` (specs) |
+| `lsregister` | Launch Services' own, in `CoreServices.framework` | `BERTH_LSREGISTER` (specs; the CLI's alone, not the installer's) |
 
 A site app runs the CLI with its own environment, so the `BERTH_*`
 overrides it was given reach the CLI too, except `PATH`:
@@ -69,9 +69,8 @@ overrides it was given reach the CLI too, except `PATH`:
 Dock has launchd's minimal `PATH`, and `berth signin` runs `op` from `PATH`.
 
 The last three rows are the CLI's alone; the app never builds or signs.
-The template is never registered with Launch Services or launched. Each site
-app creates the runtime directories it needs; the CLI never assumes they
-exist.
+The template is never launched: it shows no site. Each site app creates the
+runtime directories it needs; the CLI never assumes they exist.
 
 The config path may be a symlink (into a private dotfiles repository, say).
 Every write resolves the link and replaces the real file, never the link: a
@@ -83,7 +82,7 @@ the link path itself would replace the link with a regular file.
 The template is a Berth template when its `CFBundleIdentifier` is
 `com.kellyredding.berth` and it has no `BerthSite`; the CLI refuses anything
 else. It copies the template to a hidden staging path beside the site's app
-(`.<name>.app.berth-new`) and stamps the copy's `Info.plist`:
+(`.berth-new.<name>.app`) and stamps the copy's `Info.plist`:
 
 | Key | Value |
 |---|---|
@@ -94,11 +93,14 @@ else. It copies the template to a hidden staging path beside the site's app
 | `CFBundleIconFile` | `SiteIcon`, for `Contents/Resources/SiteIcon.icns` made from the site's `icon` (a full iconset, 16 to 1024 px), with `CFBundleIconName` removed so the template's asset-catalog icon does not win; untouched when the site has no icon |
 
 Every other key is the template's, `CFBundleShortVersionString`,
-`CFBundleVersion` and `BerthBuildCommit` among them.
+`CFBundleVersion` and `RKBuildCommit` among them.
 
 Then the CLI signs every copy in the build in one run of the signing script
-(`sign-app.sh op|adhoc PATH…`), so the release identity costs one 1Password
-approval; the script exits 4 when 1Password does not provide it. Each copy
+(`sign-app.sh op|adhoc PATH…`), so the release identity costs one approval.
+The script signs over ReleaseKit's `sign.sh`, which holds the identity to the
+certificate Berth pins (`certificates/release.der`) and gets it from
+1Password or, when the signer's profile exports `RK_KEY_SOURCE_PATH`, from
+that key source. Any failure of its is the build's (exit 1). Each copy
 must pass `codesign --verify --strict`, carry its bundle identifier as its
 `Identifier`, and have `Berth Release Signing`, the release certificate's
 common name, as its `Authority` (or be ad hoc with `--sign adhoc`).
@@ -117,10 +119,11 @@ When either is unset or empty, or the item is not `op://VAULT/ITEM`, the CLI
 refuses before copying anything (exit 2), naming each variable with an
 example (`export BERTH_SIGNING_OP_ITEM='op://<vault>/<item>'`), and so does
 `sign-app.sh op` run on its own. `--sign adhoc` and every other command need
-neither. `bin/signing-identity create|show` reads the same two, taking the
-vault and the new item's title from `BERTH_SIGNING_OP_ITEM`. Only then is each moved into place by rename, and
-registered with `lsregister -f`; every `*/Build/Products/*/Berth.app`
-registered is unregistered.
+neither. `bin/signing-identity` reads the same two.
+
+Only once every copy is signed and verified is each moved into place by
+rename and registered with `lsregister -f`; every
+`*/Build/Products/*/Berth.app` registered is unregistered.
 
 - **What may be replaced:** nothing, a symbolic link (the link is removed,
   never its target), or this site's own app: a directory whose `BerthSite` is
@@ -130,117 +133,86 @@ registered is unregistered.
 - **A running app** keeps its old build until it is restarted. The CLI never
   launches, quits or restarts one.
 
-Because a site app keeps the template's `BerthBuildCommit`, it names the
+Because a site app keeps the template's `RKBuildCommit`, it names the
 template it was copied from; `berth doctor` compares that with the installed
 template's ("Releases and installs").
 
 ## Releases and installs
 
+Berth packages, signs, releases, installs and updates through ReleaseKit,
+vendored in `vendor/ReleaseKit/` and never edited there; [its
+README](https://github.com/kellyredding/ReleaseKit) describes each part. Berth keeps its names, its build and what follows.
+
 ### The archive
 
 `bin/package` writes `berth-darwin.tar.gz` and its
-`berth-darwin.tar.gz.sha256` (`shasum -a 256` output). The archive holds
-one directory, `berth/`:
+`berth-darwin.tar.gz.sha256`. The archive holds one directory, `berth/`:
 
 | Path | What |
 |---|---|
-| `bin/berth` | The CLI, a universal (`arm64` and `x86_64`) release build that links only `/usr/lib` libraries (`otool -L`), built for macOS 15 and later, signed with the identifier `com.kellyredding.berth-cli` |
-| `Berth.app` | The template: a universal Release build for macOS 15 and later, bundle identifier `com.kellyredding.berth`, no `BerthSite`, stamped with `CFBundleShortVersionString` (from `VERSION`), `BerthBuildCommit`, `BerthBuildDirty` and `BerthBuiltAt` |
-| `libexec/sign-app.sh` | `bin/lib/sign-app.sh`, which an installed `berth sites build` runs |
-| `manifest.json` | The build record, below |
+| `bin/berth` | The CLI, universal (`arm64` and `x86_64`), built for macOS 15 and later, signed with the identifier `com.kellyredding.berth.berth` |
+| `bin/releasekit-update` | ReleaseKit's update helper, which `berth update` and `berth doctor` run |
+| `Berth.app` | The template: a universal Release build for macOS 15 and later, bundle identifier `com.kellyredding.berth`, no `BerthSite`, stamped with `CFBundleShortVersionString` and `CFBundleVersion` (from `VERSION`) and `RKBuildCommit` (the commit it was built from) |
+| `libexec/` | `bin/lib/sign-app.sh`, which an installed `berth sites build` runs, and what it reads, laid out as in a checkout: its settings, the pinned certificate and ReleaseKit's scripts (`RK_STAGED_PATHS` in `bin/lib/app.sh`) |
+| `manifest.json` | The build record, ReleaseKit's: version, commit, checksums, the certificate's pin and the update helper's settings |
 | `VERSION` | The version |
 
-Both `bin/berth` and `Berth.app` are signed by the release certificate,
-`Berth Release Signing` (`--sign op`, the default). `--sign adhoc` is allowed
-only with `--local`, to check packaging; `install.sh` refuses its archive.
-
-`manifest.json`, one key per line:
-
-```json
-{
-  "version": "0.1.0",
-  "commit": "0123456789ab",
-  "dirty": false,
-  "built_at": "2026-01-02T03:04:05Z",
-  "signing": "op",
-  "signer": "Berth Release Signing",
-  "berth_sha256": "…"
-}
-```
-
-`commit` is the 12-character commit the template's `BerthBuildCommit` also
-holds; `dirty` is whether the tree had uncommitted changes (`--local` only);
-`signer` is the certificate's common name, or `ad hoc`; `berth_sha256` is
-`bin/berth`'s checksum. It names no 1Password account, vault or item.
+`bin/berth`, `bin/releasekit-update` and `Berth.app` are signed by the release
+certificate, `Berth Release Signing`.
 
 ### `install.sh`
 
-Run as `curl -fsSL …/main/install.sh | bash`, or by `berth update`, with
-`--version X.Y.Z`, `--from ARCHIVE`, `--preview` or `--force`. It is one
-`{ … }` block, so a truncated download runs none of it.
-
-1. Refuses anything but macOS 15 or later.
-2. Downloads the latest release's archive and checksum with `curl` (no
-   quarantine flag), or `--version`'s, or copies `--from ARCHIVE` and its
-   `ARCHIVE.sha256`, rewriting the file name in the checksum so an archive
-   saved under another name still verifies. A checksum mismatch installs
-   nothing.
-3. Refuses an archive whose `Berth.app` or `bin/berth` does not verify or is
-   not signed by `Berth Release Signing`, or whose `Berth.app` is not the
-   template, before anything is replaced.
-4. A release whose `commit` is the install record's, clean, is up to date
-   unless `--force`; `--from` always installs.
-5. Installs, under the root (`BERTH_ROOT`, else `~/.berth`):
+Run as `curl -fsSL …/HEAD/install.sh | bash`, or by `berth update`.
+`vendor/ReleaseKit/bin/assemble` writes it from `install.app.sh`, Berth's names
+and hooks, and ReleaseKit's `install-core.sh`: edit `install.app.sh`, never
+`install.sh`. It takes `--version X.Y.Z`, `--from ARCHIVE`, `--preview`,
+`--force` and `--no-register`, refuses an archive not signed with the pinned
+certificate before anything is replaced, and installs under `~/.berth`:
 
 | Path | What |
 |---|---|
-| `<root>/bin/berth` | The CLI, moved into place over the old one; `~/.local/bin/berth` links to it |
-| `<root>/template/Berth.app` | The template, staged beside it as `.Berth.app.berth-new` and swapped in by rename; a link there is removed, never its target |
-| `<root>/libexec/sign-app.sh` | The signing script |
-| `<root>/installed-manifest.json` | The archive's `manifest.json`, written last, so a record names only an install that finished |
+| `~/.berth/bin/berth` | The CLI; `~/.local/bin/berth` links to it |
+| `~/.berth/bin/releasekit-update` | The update helper, never linked |
+| `~/.berth/template/Berth.app` | The template, registered with Launch Services there |
+| `~/.berth/libexec/` | The signing script and what it reads, replaced whole |
+| `~/.berth/installed-manifest.json` | The archive's `manifest.json`, written last, so a record names only an install that finished |
 
-The template is never registered with Launch Services: any registration of
-it, or of anything beside it, is removed (`lsregister -u`; `BERTH_LSREGISTER`
-overrides the tool). It never touches the config, the denylist,
-`~/Applications` or any site app, and never launches or quits anything. It
-ends by saying that site apps are rebuilt from the new template with `berth
-sites build --all` (signing needs `BERTH_SIGNING_OP_ACCOUNT`,
-`BERTH_SIGNING_OP_ITEM` and one 1Password approval) and that running site
-apps keep their old build until restarted; `berth update`, which rebuilds them
-itself, sets `BERTH_INSTALL_FROM_UPDATE` to leave out the first part.
+It never touches the config, the denylist, the runtime directory,
+`~/Applications` or any site app, and never launches or quits anything. With
+`BERTH_ROOT` set to another folder it refuses, as a test's would. It ends by
+saying how to build the site apps, unless `berth update` ran it
+(`BERTH_INSTALL_FROM_UPDATE`), which rebuilds them itself.
 
-### `berth update [--version X.Y.Z | --local [PATH]] [--preview] [--force] [--no-sites]`
+### `berth update [--version X.Y.Z | --local [PATH]] [--preview] [--force]`
 
-- A release: downloads `install.sh` from `main` into memory with `curl`, and
-  runs it with `bash -s --` only if the download succeeded (piped straight
-  into bash, a failed download would be an empty script that exits 0).
-- `--local [PATH]`: the Berth checkout at `PATH`, else the one the working
-  directory is in (it has `bin/package`, `install.sh` and
-  `BerthApp/project.yml`): its `bin/package --local --out TMP`, which signs
-  with the release identity, then its `install.sh --from TMP/<archive>`.
-- An installer or packager that fails ends the update with its exit code (128
-  plus the signal when one ended it).
-- Then, unless `--preview` or `--no-sites`, when the install record changed
-  and the config has sites: the newly installed CLI, `<root>/bin/berth`, runs
-  `sites build --all` as a child, and its exit code is the update's. Without
-  the two signing variables it builds nothing, exits 0, and says to set them
-  and run `berth sites build --all`; it never signs ad hoc. It never restarts
-  a site app; the build names each running one, which keeps its old build.
+- `releasekit-update`, beside the CLI, is the whole update: its words, its
+  help and its exit status. It runs the default branch's `install.sh`, or
+  with `--local` a checkout's `bin/package --local` and `install.sh --from`.
+- Then, when the install record changed, the CLI now installed rebuilds every
+  site app (`sites build --all`), signed with one approval. Without the two
+  signing variables it builds nothing, and says to set them and run that
+  build; it never signs ad hoc. It never restarts a site app: the build names
+  each running one, which keeps its old build. The rebuild says how it went,
+  and never changes the update's exit status, the install's.
+- To install and leave the site apps for later, run it with a signing variable
+  empty: `BERTH_SIGNING_OP_ITEM= berth update`.
 - It has no `--json` output.
 
-### `berth doctor`'s install checks
+### `berth doctor`
 
-With an install record (none, as in a checkout, is a warning):
+`releasekit-update --doctor` first, on the install: the record, and each
+binary and the template against it, with their signatures and the pinned
+certificate (`berth update --doctor` runs it alone). Then Berth's own checks:
+the config, each site's app, and in an install:
 
 | Check | Fails when |
 |---|---|
-| `install` | — (reports version, commit, build time, signer) |
-| `installed cli` | `<root>/bin/berth` is missing or its `/usr/bin/shasum` checksum is not `berth_sha256` (a record without one warns) |
-| `template` | `<root>/template/Berth.app` is missing, a link, not the template, or its `BerthBuildCommit` is missing or not the record's `commit` |
-| `template signer` | Its signature does not verify, is ad hoc, or is not the record's `signer` |
-| `template registered` | Warns for each registration of the template, or of anything beside it |
-| `sign script` | `<root>/libexec/sign-app.sh` is missing or not executable |
-| `SITE build` | Warns when a built site app's `BerthBuildCommit` is not the installed template's: rebuild with `berth sites build --all` |
+| `sign script` | `<root>/libexec/bin/lib/sign-app.sh` is missing or not executable |
+| `SITE build` | Warns when a built site app's `RKBuildCommit` is not the installed template's: rebuild with `berth sites build --all` |
+
+It exits with ReleaseKit's status when that isn't 0, else 1 when a check of
+Berth's own fails. It has no `--json` output: `berth status --json` and
+`berth config validate --json` give what a program needs.
 
 ## Config file (JSON, read and written only by the CLI)
 
