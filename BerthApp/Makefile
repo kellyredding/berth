@@ -10,9 +10,10 @@ LSREGISTER     := /System/Library/Frameworks/CoreServices.framework/Versions/Cur
 FIXTURE        := $(abspath ../fixtures/export.json)
 ICON_SET       := BerthApp/Assets.xcassets/AppIcon.appiconset
 
-# Xcode saves the environment it is given in its build folder, so clean-env
-# leaves the shell's credentials out of it.
-XCODEBUILD     = ../bin/clean-env xcodebuild -project BerthApp.xcodeproj \
+# Xcode saves the environment it is given in its build folder, so ReleaseKit's
+# clean-env leaves the shell's credentials out of it, and saved-env checks that
+# the development build holds none.
+XCODEBUILD     = ../vendor/ReleaseKit/bin/clean-env xcodebuild -project BerthApp.xcodeproj \
                    -derivedDataPath $(DERIVED_DATA) MARKETING_VERSION=$(VERSION)
 
 .PHONY: all generate validate-js build smoke check release clean icon
@@ -32,7 +33,7 @@ validate-js:
 # Builds unregister their own product, which Xcode registers with Launch
 # Services, so a development build never shadows an installed site app.
 build: generate validate-js
-	$(XCODEBUILD) -scheme $(SCHEME) -configuration $(CONFIG_DEBUG) build
+	../vendor/ReleaseKit/test/saved-env $(DERIVED_DATA) -- $(XCODEBUILD) -scheme $(SCHEME) -configuration $(CONFIG_DEBUG) build
 	@$(LSREGISTER) -u "$(CURDIR)/$(DERIVED_DATA)/Build/Products/$(CONFIG_DEBUG)/$(APP_NAME).app" 2>/dev/null || true
 
 # A Codable type compiles whether or not its keys match the CLI's export, so
