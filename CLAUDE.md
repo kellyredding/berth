@@ -81,9 +81,10 @@ the install layout and what `update` and `doctor` do.
   `release-notes/README.md`) and the `VERSION` bump as the last commit on
   `development`; `main` is fast-forwarded to it and pushed, then `bin/release
   --dry-run`, its description read, then `bin/release`. It runs `make check`
-  (the audit with the real denylist) and `make app-check` unless they passed
-  on this same tree, and refuses with `BERTH_DENYLIST` or
-  `BERTH_ALLOW_NO_DENYLIST` set. `bin/release --help` has the rest.
+  and `make app-check` unless they passed on this same tree, and the audit
+  with the real denylist every time, a dry run included. It refuses with
+  `BERTH_DENYLIST` or `BERTH_ALLOW_NO_DENYLIST` set. `bin/release --help` has
+  the rest.
 - **`install.sh` goes live with the push to `main`,** the branch every install
   and update fetches it from, before the release it installs is published.
 - **Development installs** go through the signed package path, never a link

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Releases Berth over ReleaseKit's release-core.sh (vendor/ReleaseKit), which
 # says how it is run (bin/release --help). Berth's own part: which checks it
-# runs, make check, with the disclosure audit, and make app-check, and the
-# description's line about site apps. A signer with an approval source exports
-# RK_APPROVAL_SOURCE_PATH in their own profile; Berth names none.
+# runs, the disclosure audit on every run, and the description's line about
+# site apps. A signer with an approval source exports RK_APPROVAL_SOURCE_PATH
+# in their own profile; Berth names none.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,6 +14,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 RK_RELEASE_GATES="check app-check"
 # shellcheck disable=SC2034 # read by ReleaseKit's release-core.sh
 RK_VERSION_CHECK="tools/berth/shard.yml"
+
+# The audit again, whatever a gate's record or a reused archive spares: its list
+# is outside the tree and may have grown since. Never waived: ReleaseKit doesn't
+# look for RK_GATE_VARIABLES over a reused archive, so both are unset here.
+# shellcheck disable=SC2329 # called by ReleaseKit's release-core.sh
+rk_verify() { env -u BERTH_DENYLIST -u BERTH_ALLOW_NO_DENYLIST "$root/scripts/check-disclosure.sh"; }
 
 # shellcheck disable=SC2329 # called by ReleaseKit's release-core.sh
 rk_description_preamble() {
