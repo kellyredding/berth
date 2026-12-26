@@ -13,10 +13,9 @@ module Berth
       HELP = <<-TEXT
         berth doctor — check the install, the config and each site's app
 
-        First the install, by its own check (`berth update --doctor` runs it
-        alone): the install record, and the CLI, its update helper and the
-        template ~/.berth/template/Berth.app against it, each one's signature
-        and signer included.
+        First the install: the install record, and the CLI, its update helper
+        and the template ~/.berth/template/Berth.app against it, each one's
+        signature and signer included.
 
         Then the config: its path, where its symlink resolves, whether it is a
         file or the built-in starter, and whether it is valid JSON and a valid

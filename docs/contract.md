@@ -207,8 +207,8 @@ which rebuilds them itself.
 
 `releasekit-update --doctor` first, on the install: the record, and each
 binary and the template against it, with their signatures and the pinned
-certificate (`berth update --doctor` runs it alone). Then Berth's own checks:
-the config, each site's app, and in an install:
+certificate. Then Berth's own checks: the config, each site's app, and in an
+install:
 
 | Check | Off when |
 |---|---|
