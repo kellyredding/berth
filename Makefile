@@ -1,6 +1,6 @@
 .PHONY: all audit check build dev test lint format clean \
         cli-build cli-check cli-dev cli-test cli-lint cli-format cli-clean \
-        app-check wiring-check
+        app-check app-release wiring-check
 
 # ReleaseKit's test marker, for every target: an install a test reaches goes
 # only into a sandboxed HOME, or is refused.
@@ -28,6 +28,9 @@ cli-clean:   ; $(MAKE) -C tools/berth clean
 
 # --- Swift app ---
 
+# The template, for a release. bin/package runs it beside cli-build.
+app-release: ; $(MAKE) -C BerthApp release
+
 # A release gate: its last line records it for a release of this same tree.
 app-check:
 	$(MAKE) -C BerthApp check
@@ -47,8 +50,10 @@ RK_FORWARDER_TEST_ARGS = --app Berth --doctor tools/berth/build/berth
 RK_FULL_CHECK_UNIT = check
 RK_FULL_CHECK_APP = app-check
 RK_FULL_CHECK_INSTALL = install-test
-# Set outside, each has the audit check less than it says.
-RK_GATE_VARIABLES = BERTH_DENYLIST BERTH_ALLOW_NO_DENYLIST
+# Set outside, the first two have the audit check less than it says, SPEC_SPLIT
+# can cut the CLI's specs to one slice, and the last widens what the app's
+# builds are given.
+RK_GATE_VARIABLES = BERTH_DENYLIST BERTH_ALLOW_NO_DENYLIST SPEC_SPLIT RK_CLEAN_KEEP
 
 # bin/package and bin/release source this copy's cores, name no key or approval
 # source of Berth's own, and a release is approved by Berth's name alone.

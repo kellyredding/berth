@@ -2,31 +2,21 @@
 # Packages Berth over ReleaseKit's package-core.sh (vendor/ReleaseKit), which
 # writes the one archive install.sh installs and says how it is run
 # (bin/package --help). Berth's own part: the CLI and the template Berth.app,
-# built Release side by side for Apple Silicon and Intel.
+# built Release for Apple Silicon and Intel, make targets the core runs side by
+# side.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source-path=SCRIPTDIR source=lib/app.sh
 . "$root/bin/lib/app.sh"
-# shellcheck source-path=SCRIPTDIR source=../vendor/ReleaseKit/scripts/side-by-side.sh
-. "$root/vendor/ReleaseKit/scripts/side-by-side.sh"
 # shellcheck disable=SC2034 # read by ReleaseKit's package-core.sh
 RK_TOOLS="xcodebuild xcodegen crystal node"
+# shellcheck disable=SC2034 # read by ReleaseKit's package-core.sh
+RK_PACKAGE_JOBS="cli-build app-release"
 
-# shellcheck disable=SC2329 # called by ReleaseKit's side-by-side.sh
-rk_job() {
-  case "$1" in
-    build-cli) make -C tools/berth build ;;
-    build-app) make -C BerthApp release ;;
-  esac
-}
-
-# Called bare, so a failed build ends the package. Its stdout is this hook's
-# list of artifacts, so its lines go where rk_say's do.
+# Where each leaves what it built. The core reads these only once both passed.
 # shellcheck disable=SC2329 # called by ReleaseKit's package-core.sh
 rk_build() {
-  rk_say "Building berth and the template Berth.app (Release) side by side"
-  rk_side_by_side --stop-on-failure "$RK_LOG_DIR" build-cli build-app >&3
   echo "$root/tools/berth/build/berth"
   echo "$root/BerthApp/build/Build/Products/Release/Berth.app"
 }
