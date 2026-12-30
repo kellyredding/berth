@@ -98,8 +98,7 @@ the install layout and what `update` and `doctor` do.
   adhoc`, unless Kelly asks for it in his own words; nor `bin/release` without
   `--dry-run`, except as "Branches and releases" allows. `make install-test`
   packages ad hoc and checks the installer in a sandboxed `HOME`.
-- `lipo -verify_arch` takes one architecture per call when the file comes
-  first.
+- `lipo -verify_arch` takes one architecture per call.
 
 ## Building and checking
 
