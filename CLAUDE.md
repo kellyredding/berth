@@ -57,6 +57,7 @@ the structural layer alone.
   `make check` fails when they differ.
 - `scripts/check-disclosure.sh --file PATH…` audits generated text before it is
   published, and `--commits REVISION…` each commit's files, message and authors.
+- Run `make hooks` once per checkout: hooks read staged files, messages, pushes.
 
 ## Branches and releases
 

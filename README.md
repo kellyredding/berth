@@ -131,6 +131,11 @@ patterns, plus a list of your own terms kept outside the repository in
 without one, `RK_NO_PRIVATE_LIST=1 make check` runs the structural checks
 alone.
 
+`make hooks` turns on git hooks that run the same check on what's staged, each
+commit message and each push. They're optional for anyone but the maintainer.
+With no list, `RK_NO_PRIVATE_LIST=1 git commit` lets a commit through, though
+the push hook still refuses.
+
 Signing reads the identity from 1Password through two variables you set in
 your own shell profile, `BERTH_SIGNING_OP_ACCOUNT` (the account's sign-in
 address or ID) and `BERTH_SIGNING_OP_ITEM` (`op://<vault>/<item>`). Berth
