@@ -125,10 +125,11 @@ make full-check  # both side by side, then the installer's test
 `make check` does not build the app; a change touching both needs both.
 
 The repository is public, so `make audit` (run first by `make check`)
-refuses personal details in tracked files: structural patterns, plus a list
-of your own terms kept outside the repository in `~/.berth/denylist.txt` (or
-`BERTH_DENYLIST`), one per line. On a fresh clone without one,
-`BERTH_ALLOW_NO_DENYLIST=1 make check` runs the structural checks alone.
+refuses personal details in every file git doesn't ignore: structural
+patterns, plus a list of your own terms kept outside the repository in
+`~/.berth/denylist.txt` (or `BERTH_DENYLIST`), one per line. On a machine
+without one, `RK_NO_PRIVATE_LIST=1 make check` runs the structural checks
+alone.
 
 Signing reads the identity from 1Password through two variables you set in
 your own shell profile, `BERTH_SIGNING_OP_ACCOUNT` (the account's sign-in

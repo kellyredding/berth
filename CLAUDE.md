@@ -32,23 +32,31 @@ Fixtures, specs and `config/starter.json` use `example.com` sites only
 (`docs`, `mail`), placeholder 1Password references (`op://V/I`,
 `op://Work/…`, `op://Example Vault/…`) and `example.1password.com`.
 
-`make audit` checks this, and `make check` runs it first. **It scans
-git-tracked files only**, so a new file is invisible to it until staged:
-stage first, then audit. A leak that reaches a commit cannot be undone by a
-later commit, so run it before committing.
+`make audit` checks this, and `make check` runs it first. It reads every file
+git doesn't ignore, a new one included, so a scratch file can fail it. A leak
+that reaches a commit cannot be undone by a later commit, so run it before
+committing.
 
 The audit (`scripts/check-disclosure.sh`) has two layers: structural patterns
 that describe the shape of a leak (an email address off `example.*`, an
 `op://` reference to a vault that is not a placeholder, a 1Password sign-in
-address other than `example.1password.com`, a 1Password-style ID, a `/Users/<name>` path, a real host in a fixture or the starter config),
+address other than `example.1password.com`, a 1Password-style ID, a
+`/Users/<name>` path, a real host in a fixture or the starter config),
 and a literal denylist kept outside the repository, since committing it
 would be the leak: `BERTH_DENYLIST`, else `~/.berth/denylist.txt`, one term
-per line, ignoring case, `#` for comments. It prints only the file and line
-of a match, never the text, and refuses (exit 2) when a search fails. Without
-a denylist it refuses; on a fresh clone,
-`BERTH_ALLOW_NO_DENYLIST=1 make check` accepts the structural layer alone.
-`scripts/check-disclosure.sh --file PATH…` audits generated text, such as
-release notes, before it is published.
+per line, ignoring case, `#` for comments. It prints only where a match is,
+never the text, and refuses (exit 2) when a search fails or there is no
+denylist; on a machine without one, `RK_NO_PRIVATE_LIST=1 make check` accepts
+the structural layer alone.
+
+- **A denylisted term is taken out, never added to any file here:** only an
+  `allowed:` line in the denylist itself excuses one. A false positive of a
+  structural pattern gets a narrow allowance in Berth's half.
+- **The script is assembled:** edit Berth's half,
+  `scripts/check-disclosure.app.sh`, then run `vendor/ReleaseKit/bin/assemble`.
+  `make check` fails when they differ.
+- `scripts/check-disclosure.sh --file PATH…` audits generated text before it is
+  published, and `--commits REVISION…` each commit's files, message and authors.
 
 ## Branches and releases
 
@@ -84,9 +92,9 @@ the install layout and what `update` and `doctor` do.
   `development`; `main` is fast-forwarded to it and pushed, then `bin/release
   --dry-run`, its description read, then `bin/release`. It runs `make check`
   and `make app-check` unless they passed on this same tree, and the audit
-  with the real denylist every time, a dry run included. It refuses to build
-  with `BERTH_DENYLIST`, `BERTH_ALLOW_NO_DENYLIST`, `SPEC_SPLIT` or
-  `RK_CLEAN_KEEP` set. `bin/release --help` has the rest.
+  with the denylist in `~/.berth` every time, a dry run included. It refuses to
+  build with `SPEC_SPLIT` or `RK_CLEAN_KEEP` set. `bin/release --help` has the
+  rest.
 - **`install.sh` goes live with the push to `main`,** the branch every install
   and update fetches it from, before the release it installs is published.
 - **Development installs** go through the signed package path, never a link

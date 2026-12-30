@@ -10,9 +10,9 @@ all: cli-build
 
 # --- Disclosure audit ---
 
-# Refuses personal details in tracked files. Part of `check` rather than an
-# optional extra: a leak cannot be undone by a later commit, so the only
-# useful time to catch one is before it is committed.
+# Refuses personal details in every file git doesn't ignore. Part of `check`
+# rather than an optional extra: a leak cannot be undone by a later commit, so
+# the only useful time to catch one is before it is committed.
 audit:
 	./scripts/check-disclosure.sh
 
@@ -50,10 +50,9 @@ RK_FORWARDER_TEST_ARGS = --app Berth --doctor tools/berth/build/berth
 RK_FULL_CHECK_UNIT = check
 RK_FULL_CHECK_APP = app-check
 RK_FULL_CHECK_INSTALL = install-test
-# Set outside, the first two have the audit check less than it says, SPEC_SPLIT
-# can cut the CLI's specs to one slice, and the last widens what the app's
-# builds are given.
-RK_GATE_VARIABLES = BERTH_DENYLIST BERTH_ALLOW_NO_DENYLIST SPEC_SPLIT RK_CLEAN_KEEP
+# Set outside, SPEC_SPLIT can cut the CLI's specs to one slice, and
+# RK_CLEAN_KEEP widens what the app's builds are given.
+RK_GATE_VARIABLES = SPEC_SPLIT RK_CLEAN_KEEP
 
 # bin/package and bin/release source this copy's cores, name no key or approval
 # source of Berth's own, and a release is approved by Berth's name alone.

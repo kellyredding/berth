@@ -5,87 +5,94 @@ private AUDIT = File.expand_path("../../../../scripts/check-disclosure.sh", __DI
 # Made up, and joined here so the audit does not refuse this file.
 private STRANGER = "stranger@" + "madeup.invalid"
 private VAULT    = "op:/" + "/"
+private ACCOUNT  = ".1pass" + "word.com"
 private HOMES    = "/Use" + "rs/"
 private PIECES   = ["agIqPP72ciiDI" + "ufa8k2Vtaklxs", "35ps3VFspWUdm" + "8P1VtdHx7JFe0"]
 
-# Runs the audit over a throwaway repository holding one file, with a denylist
-# of one word, zebrafish.
-private def audit(notes : String, args : Array(String) = [] of String, path : String? = ENV["PATH"]?,
-                  name : String = "notes.txt") : SpecHelper::Result
+# Runs the audit over a throwaway repository holding one file, in a HOME whose
+# denylist has one word, zebrafish.
+private def audit(lines : Array(String), name : String = "notes.txt", denylist : String? = nil) : SpecHelper::Result
   SpecHelper.sandbox do |sandbox|
     repo = sandbox.root / "repo"
     SpecHelper.write_executable(repo / "scripts" / "check-disclosure.sh", File.read(AUDIT))
-    File.write((repo / name).to_s, notes)
-    File.write((sandbox.root / "denylist.txt").to_s, "zebrafish\n")
+    Dir.mkdir_p((repo / name).parent)
+    File.write(repo / name, lines.join('\n') + "\n")
+    Dir.mkdir_p(sandbox.root / ".berth")
+    File.write(sandbox.root / ".berth" / "denylist.txt", "zebrafish\n")
+    File.write(sandbox.root / "other.txt", denylist) if denylist
     Process.run("git", ["init", "-q", repo.to_s]).success?.should be_true
-    Process.run("git", ["-C", repo.to_s, "add", "-A"]).success?.should be_true
 
     stdout = IO::Memory.new
     stderr = IO::Memory.new
-    env = {"PATH" => path, "BERTH_DENYLIST" => (sandbox.root / "denylist.txt").to_s} of String => String?
-    status = Process.run((repo / "scripts" / "check-disclosure.sh").to_s, args,
+    env = {
+      "HOME"               => sandbox.root.to_s,
+      "BERTH_DENYLIST"     => denylist ? (sandbox.root / "other.txt").to_s : nil,
+      "RK_NO_PRIVATE_LIST" => nil,
+    } of String => String?
+    status = Process.run((repo / "scripts" / "check-disclosure.sh").to_s,
       env: env, output: stdout, error: stderr, chdir: repo.to_s)
     SpecHelper::Result.new(stdout.to_s, stderr.to_s, status.exit_code? || 1)
   end
 end
 
+# Of a file holding each of `fine` and then each of `private_ones`, a line each,
+# only the second are found, and only as `kind`.
+private def expect_kind(kind : String, private_ones : Array(String), fine : Array(String),
+                        name : String = "notes.txt") : Nil
+  result = audit(fine + private_ones, name)
+  places = private_ones.map_with_index(fine.size + 1) { |_, line| "    #{name}:#{line}\n" }.join
+  result.stdout.should contain("as it is now\n\n  #{kind}\n#{places}  denylisted term: 1 on ~/.berth/denylist.txt\n")
+  result.exit_code.should eq(1)
+end
+
 describe "the disclosure audit" do
-  it "says clean when it searched and found nothing" do
-    result = audit("mail someone@example.com\n")
-    result.exit_code.should eq(0)
-    result.stdout.should contain("  clean\n")
+  it "finds an email address off the example domains" do
+    expect_kind("email address not on example.com, .org or .net", [STRANGER],
+      ["someone@example.com", "someone@mail.example.org", "icon@2x.png"])
   end
 
-  it "refuses without ripgrep rather than say clean" do
-    result = audit("a zebrafish\n", path: "/usr/bin:/bin")
-    result.exit_code.should eq(2)
-    result.stderr.should contain("ripgrep (rg) is not installed")
-    result.stdout.should_not contain("clean")
+  it "finds a 1Password vault that is not a placeholder" do
+    vaults = ["V", "VAULT", "<vault>", "…", "Vault", "Example Vault", "Work", "Personal", "[^/]+", "(?:V|W)",
+              "$rkkn_vault_id", "$rkkn_vault_name", "$rksi_vault"]
+    expect_kind("1Password reference to a vault that is not a placeholder",
+      ["#{VAULT}Zebra/x", "#{VAULT}work/x", "#{VAULT}$rksi_vaults/x"], vaults.map { |vault| "#{VAULT}#{vault}/x" })
   end
 
-  it "finds a real address beside a placeholder, and prints neither" do
-    result = audit("from someone@example.com to #{STRANGER}\n")
-    result.exit_code.should eq(1)
-    result.stdout.should contain("    notes.txt:1\n")
-    result.stdout.should_not contain("@")
+  it "finds a 1Password account address that is not a placeholder" do
+    expect_kind("1Password account address that is not a placeholder", ["zebra#{ACCOUNT}", "my#{ACCOUNT}"],
+      ["example#{ACCOUNT}", "<account>#{ACCOUNT}"])
   end
 
-  it "allows ReleaseKit's vault variables by exact name, and no other" do
-    audit("#{VAULT}$rkkn_vault_id/x #{VAULT}$rkkn_vault_name/x #{VAULT}$rksi_vault/x\n").exit_code.should eq(0)
-
-    result = audit("#{VAULT}$rksi_vault/x\n#{VAULT}$rksi_vaults/x\n#{VAULT}$rksi_vault/x #{VAULT}Zebra/x\n")
-    result.exit_code.should eq(1)
-    result.stdout.should contain("not a placeholder\n    notes.txt:2\n    notes.txt:3\n")
-    result.stdout.should_not contain("Zebra")
+  it "finds a 1Password-style ID, but no word, number or piece of ReleaseKit's test program" do
+    expect_kind("26-character 1Password-style ID", [PIECES[0].sub('a', 'b'), PIECES[1].sub('3', '4')],
+      PIECES + [("A".."Z").join, "0123456789" * 2 + "012345"])
   end
 
-  it "allows the pieces of ReleaseKit's test program by exact text" do
-    audit("#{PIECES.join(' ')}\n").exit_code.should eq(0)
-
-    result = audit("#{PIECES[0]}\n#{PIECES[0]} #{PIECES[1].sub('3', '4')}\n")
-    result.exit_code.should eq(1)
-    result.stdout.should contain("1Password-style ID\n    notes.txt:2\n")
-    result.stdout.should_not contain("notes.txt:1\n")
+  it "finds a personal path" do
+    expect_kind("personal path under /Users or /home", ["#{HOMES}zebra/x"],
+      ["me", "you", "someone", "Shared", "<name>"].map { |folder| "#{HOMES}#{folder}/x" })
   end
 
-  it "finds a personal path beside a placeholder" do
-    result = audit("#{HOMES}someone/x\n#{HOMES}someone/x #{HOMES}zebra/x\n")
-    result.exit_code.should eq(1)
-    result.stdout.should contain("    notes.txt:2\n")
-    result.stdout.should_not contain("notes.txt:1\n")
-    result.stdout.should_not contain("zebra")
+  it "finds a real host in a fixture or the starter config, and nowhere else" do
+    kind = "host on a real domain in a fixture or the starter config"
+    hosts = [%("https://zebra.madeup.dev/"), %("*.madeup.dev")]
+    fine = [%("https://docs.example.com/"), %("*.example.com"), %("https://sso.madeup.test/"),
+            %("example#{ACCOUNT}"), %("com.kellyredding.berth.mail")]
+    expect_kind(kind, hosts, fine, "tools/fixtures/config.json")
+    expect_kind(kind, hosts, fine, "config/starter.json")
+
+    elsewhere = audit(hosts)
+    elsewhere.stdout.should end_with("\nclean\n")
+    elsewhere.exit_code.should eq(0)
   end
 
-  it "prints where a denylisted term is, never the line, whatever the file's name" do
-    result = audit("fine\na Zebrafish\n", name: "odd:name.txt")
-    result.exit_code.should eq(1)
-    result.stdout.should contain("  denylisted term (denylist line 1)\n    odd:name.txt:2\n")
-    result.stdout.downcase.should_not contain("zebrafish")
-  end
+  it "reads the denylist in ~/.berth, or the one BERTH_DENYLIST names, as words in any case" do
+    own = audit(["fine", "a Zebrafish"])
+    own.stdout.should contain("\n  denylisted term (line 1 of the list)\n    notes.txt:2\n")
+    own.exit_code.should eq(1)
 
-  it "does not repeat an argument that is not a file" do
-    result = audit("fine\n", ["--file", "a zebrafish"])
-    result.exit_code.should eq(2)
-    result.stderr.should eq("check-disclosure.sh: --file path 1 is not a file\n")
+    named = audit(["a zebrafish", "a Wombat.den", "a wombat-den"], denylist: "# made up\nwombat.den\n")
+    named.stdout.should contain("as it is now\n\n  denylisted term (line 2 of the list)\n    notes.txt:2\n  denylisted term: 1 on $BERTH_DENYLIST\n")
+    named.exit_code.should eq(1)
   end
 end
