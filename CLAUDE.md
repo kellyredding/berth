@@ -44,7 +44,8 @@ address other than `example.1password.com`, a 1Password-style ID, a `/Users/<nam
 and a literal denylist kept outside the repository, since committing it
 would be the leak: `BERTH_DENYLIST`, else `~/.berth/denylist.txt`, one term
 per line, ignoring case, `#` for comments. It prints only the file and line
-of a match, never the text. Without a denylist it refuses; on a fresh clone,
+of a match, never the text, and refuses (exit 2) when a search fails. Without
+a denylist it refuses; on a fresh clone,
 `BERTH_ALLOW_NO_DENYLIST=1 make check` accepts the structural layer alone.
 `scripts/check-disclosure.sh --file PATH…` audits generated text, such as
 release notes, before it is published.

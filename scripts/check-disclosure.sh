@@ -28,7 +28,8 @@
 # denylist's line instead of its term.
 #
 # Scans git-tracked files only, so a new file must be staged first. Exits 1 on
-# a finding, 2 on bad usage.
+# a finding, 2 on bad usage or a search that failed: only "searched, nothing
+# found" is clean.
 #
 #   scripts/check-disclosure.sh --file PATH...
 #
@@ -37,20 +38,22 @@
 
 set -euo pipefail
 
-usage="usage: scripts/check-disclosure.sh [--file PATH...]"
+# Says why nothing was proved. Never quote an argument, a term or a path from
+# the environment here: any of them can hold the thing being kept out.
+bd_refuse() { echo "check-disclosure.sh: $1" >&2; exit 2; }
+
 files=()
 if [[ "${1:-}" == "--file" ]]; then
   shift
-  (( $# > 0 )) || { echo "check-disclosure.sh: --file needs at least one path" >&2; exit 2; }
+  (( $# > 0 )) || bd_refuse "--file needs at least one path"
   for path in "$@"; do
-    [[ -f "$path" ]] || { echo "check-disclosure.sh: no such file: $path" >&2; exit 2; }
+    [[ -f "$path" ]] || bd_refuse "--file path $((${#files[@]} + 1)) is not a file"
     files+=("$(cd "$(dirname "$path")" && pwd)/$(basename "$path")")
   done
 elif (( $# > 0 )); then
-  echo "$usage" >&2
-  exit 2
+  bd_refuse "usage: scripts/check-disclosure.sh [--file PATH...]"
 fi
-command -v rg >/dev/null || { echo "check-disclosure.sh: ripgrep (rg) is not installed" >&2; exit 2; }
+command -v rg >/dev/null || bd_refuse "ripgrep (rg) is not installed"
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -67,15 +70,25 @@ bd_files() {
   fi
 }
 
-# Every match as PATH:LINE:MATCH, ignoring case. Binary files are skipped.
-bd_matches() {
-  bd_files | xargs -0 rg --no-messages --no-heading --with-filename --line-number \
-    --only-matching --ignore-case --color never "$@" -- 2>/dev/null || true
+bd_search_failed() {
+  bd_refuse "the search for \"$1\" failed, so nothing is proved clean. Is a tracked file missing or unreadable?"
 }
 
-# PATH:LINE:MATCH lines down to PATH:LINE, once each.
+# Every match as PATH, LINE and TEXT with \x1f between, ignoring case. rg exits
+# 1 for no match and higher for a failure, which xargs would blur, so only a
+# failure is passed on. rg's own message is dropped: it can quote a term.
+bd_matches() {
+  bd_files | xargs -0 sh -c 'rg "$@" || [ "$?" -eq 1 ]' sh \
+    --no-config --no-heading --with-filename --line-number --only-matching \
+    --field-match-separator '\x1f' --ignore-case --color never "$@" -- 2>/dev/null
+}
+
+# rg over stdin, where no line left is a fine result and a failure is not.
+bd_filter() { rg --no-config --color never "$@" - 2>/dev/null || [[ "$?" == 1 ]]; }
+
+# bd_matches lines down to PATH:LINE, once each.
 bd_locations() {
-  sed -E 's/^([^:]*:[0-9]+):.*$/\1/' | sort -u
+  LC_ALL=C awk -F '\037' 'NF > 1 { print $1 ":" $2; next } NF' | LC_ALL=C sort -u
 }
 
 bd_report() {
@@ -96,14 +109,18 @@ bd_scan() {
   local label="$1" pattern="$2" scope="$3"
   shift 3
   local hits allow
-  hits="$(bd_matches --regexp "$pattern" | { rg -v "^$SELF:" || true; })"
+  hits="$(bd_matches --regexp "$pattern" | bd_filter -v "^$SELF\x1f")" \
+    || bd_search_failed "$label"
   if [[ -n "$scope" ]]; then
-    hits="$(printf '%s\n' "$hits" | { rg "^([^:]*/)?(${scope})[^:]*:" || true; })"
+    hits="$(printf '%s\n' "$hits" | bd_filter "^([^\x1f]*/)?(${scope})[^\x1f]*(\x1f|\$)")" \
+      || bd_search_failed "$label"
   fi
   for allow in "$@"; do
-    hits="$(printf '%s\n' "$hits" | { rg -v "^[^:]*:[0-9]+:(?:${allow})\$" || true; })"
+    hits="$(printf '%s\n' "$hits" | bd_filter -v "^[^\x1f]*\x1f[0-9]+\x1f(?:${allow})\$")" \
+      || bd_search_failed "$label"
   done
-  bd_report "$label" "$(printf '%s\n' "$hits" | { rg -v '^$' || true; } | bd_locations)"
+  hits="$(printf '%s\n' "$hits" | bd_locations)" || bd_search_failed "$label"
+  bd_report "$label" "$hits"
 }
 
 if (( ${#files[@]} > 0 )); then
@@ -159,11 +176,13 @@ bd_scan "host on a real domain in a fixture or the starter config" \
 
 # Layer 2: the literal denylist, outside the repository.
 denylist="${BERTH_DENYLIST:-$HOME/.berth/denylist.txt}"
-shown="${denylist/#$HOME/\~}"
+shown=\~/.berth/denylist.txt
+[[ -z "${BERTH_DENYLIST:-}" ]] || shown="\$BERTH_DENYLIST"
 missing=""
 if [[ ! -f "$denylist" ]]; then
   missing="no denylist at $shown"
 else
+  [[ -r "$denylist" ]] || bd_refuse "could not read the denylist, $shown"
   terms=0
   number=0
   while IFS= read -r -u 3 line || [[ -n "$line" ]]; do
@@ -174,8 +193,10 @@ else
     terms=$((terms + 1))
     # Through a file, so the term never appears in a process's arguments.
     printf '%s\n' "$line" > "$work/term"
-    bd_report "denylisted term (denylist line $number)" \
-      "$(bd_matches --fixed-strings --file "$work/term" | bd_locations)"
+    label="denylisted term (denylist line $number)"
+    hits="$(bd_matches --fixed-strings --file "$work/term" | bd_locations)" \
+      || bd_search_failed "$label"
+    bd_report "$label" "$hits"
   done 3< "$denylist"
   : > "$work/term"
   (( terms > 0 )) || missing="the denylist at $shown has no terms"
