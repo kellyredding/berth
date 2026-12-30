@@ -9,7 +9,7 @@
 
 # shellcheck disable=SC2034 # read by ReleaseKit's disclosure-core.sh
 RK_PRIVATE_LISTS=(
-  "denylisted term|BERTH_DENYLIST|~/.berth/denylist.txt|words|any-case"
+  "denylisted term|BERTH_DENYLIST|~/.berth/denylist.txt|patterns|any-case"
 )
 
 rk_disclosure_kinds() {

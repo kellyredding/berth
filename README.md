@@ -127,7 +127,7 @@ make full-check  # both side by side, then the installer's test
 The repository is public, so `make audit` (run first by `make check`)
 refuses personal details in every file git doesn't ignore: structural
 patterns, plus a list of your own terms kept outside the repository in
-`~/.berth/denylist.txt` (or `BERTH_DENYLIST`), one per line. On a machine
+`~/.berth/denylist.txt` (or `BERTH_DENYLIST`), a pattern per line. On a machine
 without one, `RK_NO_PRIVATE_LIST=1 make check` runs the structural checks
 alone.
 

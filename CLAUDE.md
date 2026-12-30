@@ -42,11 +42,11 @@ that describe the shape of a leak (an email address off `example.*`, an
 `op://` reference to a vault that is not a placeholder, a 1Password sign-in
 address other than `example.1password.com`, a 1Password-style ID, a
 `/Users/<name>` path, a real host in a fixture or the starter config),
-and a literal denylist kept outside the repository, since committing it
-would be the leak: `BERTH_DENYLIST`, else `~/.berth/denylist.txt`, one term
-per line, ignoring case, `#` for comments. It prints only where a match is,
-never the text, and refuses (exit 2) when a search fails or there is no
-denylist; on a machine without one, `RK_NO_PRIVATE_LIST=1 make check` accepts
+and a denylist kept outside the repository, since committing it would be the
+leak: `BERTH_DENYLIST`, else `~/.berth/denylist.txt`, one pattern per line, also
+matched as written, ignoring case, `#` for comments. It prints only where a
+match is, never the text, and refuses (exit 2) when a search fails or there is
+no denylist; on a machine without one, `RK_NO_PRIVATE_LIST=1 make check` accepts
 the structural layer alone.
 
 - **A denylisted term is taken out, never added to any file here:** only an

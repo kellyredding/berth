@@ -86,13 +86,35 @@ describe "the disclosure audit" do
     elsewhere.exit_code.should eq(0)
   end
 
-  it "reads the denylist in ~/.berth, or the one BERTH_DENYLIST names, as words in any case" do
+  it "reads the denylist in ~/.berth, or the one BERTH_DENYLIST names, as patterns in any case" do
     own = audit(["fine", "a Zebrafish"])
     own.stdout.should contain("\n  denylisted term (line 1 of the list)\n    notes.txt:2\n")
     own.exit_code.should eq(1)
 
     named = audit(["a zebrafish", "a Wombat.den", "a wombat-den"], denylist: "# made up\nwombat.den\n")
-    named.stdout.should contain("as it is now\n\n  denylisted term (line 2 of the list)\n    notes.txt:2\n  denylisted term: 1 on $BERTH_DENYLIST\n")
+    named.stdout.should contain("as it is now\n\n  denylisted term (line 2 of the list)\n    notes.txt:2\n    notes.txt:3\n  denylisted term: 1 on $BERTH_DENYLIST\n")
+    named.stdout.downcase.should_not contain("wombat")
     named.exit_code.should eq(1)
+  end
+
+  it "finds the word an entry with an escaped dot stands for" do
+    result = audit(["a wombat-den", "a Wombat.den"], denylist: "wombat\\.den\n")
+    result.stdout.should contain("\n  denylisted term (line 1 of the list)\n    notes.txt:2\n  denylisted term: 1 on $BERTH_DENYLIST\n")
+    result.stdout.downcase.should_not contain("wombat")
+    result.exit_code.should eq(1)
+  end
+
+  it "still finds an entry as it is written" do
+    result = audit(["a wom(bat)den", "a wom-batden"], denylist: "wom(bat)den\n")
+    result.stdout.should contain("\n  denylisted term (line 1 of the list)\n    notes.txt:1\n  denylisted term: 1 on $BERTH_DENYLIST\n")
+    result.exit_code.should eq(1)
+  end
+
+  it "refuses an entry that is no pattern, naming its line and never it" do
+    result = audit(["fine"], denylist: "# made up\nwombat(\n")
+    result.stderr.should contain("line 2 of the list of private words, $BERTH_DENYLIST, isn't a pattern rg can search for")
+    result.stderr.should_not contain("wombat")
+    result.stdout.should_not contain("clean")
+    result.exit_code.should eq(2)
   end
 end
