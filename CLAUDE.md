@@ -60,9 +60,10 @@ release notes, before it is published.
 - **No pull requests and no review loop** in this repository. That is a
   deliberate exception to the general git workflow; do not open PRs here.
 - Kelly releases with `bin/release`. **Agents never tag, publish or push a
-  release.**
+  release unless Kelly asks for it in his own words.**
 - The version lives only in `VERSION`. The CLI reads it at compile time and
   `bin/package` stamps it into the app; never type a version anywhere else.
+  `tools/berth/shard.yml` repeats the version: change it in the same bump.
 
 ## Releasing and installing
 
@@ -90,9 +91,12 @@ the install layout and what `update` and `doctor` do.
   to a build: `berth update --local [PATH]` packages the checkout, installs it
   and rebuilds every site app, which Kelly approves in 1Password.
 - **Agents never run** `bin/release` without `--dry-run`, a real `berth
-  update`, or `bin/package --sign op`. Check the installer against an ad-hoc
-  archive in a sandboxed `HOME`, with `BERTH_LSREGISTER` pointing at a
-  stand-in, and delete the sandbox afterwards.
+  update`, or `bin/package --sign op`, unless Kelly asks for it in his own
+  words. Check the installer against an ad-hoc archive in a sandboxed `HOME`,
+  with `BERTH_LSREGISTER` pointing at a stand-in, and delete the sandbox
+  afterwards.
+- `lipo -verify_arch` takes one architecture per call when the file comes
+  first.
 
 ## Building and checking
 
