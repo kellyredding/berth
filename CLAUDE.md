@@ -61,8 +61,11 @@ the structural layer alone.
 ## Branches and releases
 
 - Work lands on `development`. Feature branches
-  (`kr/berth-<feature>NN-<task>`) come off it, and `development`
-  fast-forwards to them (`git merge --ff-only`), rebasing first if it moved.
+  (`kr/berth-<feature>NN-<task>`) come off it and stay local until they land.
+- **Land from the branch with `kr-cli git land`,** never by merging or pushing
+  `development` yourself. It rebases the branch if `development` moved, looks
+  through every commit for private details, runs `make check` and
+  `make app-check`, fast-forwards `development` and pushes it.
 - `main` is the release branch and only ever fast-forwards to
   `development`. Never commit on `main`, not even a version bump.
 - **No pull requests and no review loop** in this repository. That is a
