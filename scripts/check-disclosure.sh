@@ -142,27 +142,32 @@ bd_scan "email address not on example.com, .org or .net" \
 # (V, VAULT), <anything>, an ellipsis, Vault, Example..., or Work or Personal,
 # the two generic vaults the specs and fixtures invent. Any other vault reads
 # as someone's own, so a new example uses one of these. A vault starting
-# with [ or ( is a regular expression matching references, not a name.
+# with [ or ( is a regular expression matching references, not a name. The three
+# variables, allowed by exact name, are ones ReleaseKit's scripts fill as they
+# run.
 bd_scan "1Password reference to a vault that is not a placeholder" \
   'op://([^/\s"'"'"'`)\]},][^/"'"'"'`)\]},]*)?' "" \
-  'op://([A-Z]+|<[^>]*>|…|Vault|Example[^/]*|Work|Personal|[\[(].*)?'
+  'op://([A-Z]+|<[^>]*>|…|Vault|Example[^/]*|Work|Personal|[\[(].*|[$](rkkn_vault_id|rkkn_vault_name|rksi_vault))?'
 
-# A 1Password sign-in address names an account, even the common
-# my.1password.com. The placeholders are example and an <account>.
+# A 1Password sign-in address names an account, even the common one that
+# starts with my. The placeholders are example and an <account>.
 bd_scan "1Password account address that is not a placeholder" \
   '(<[^>[:space:]]*>|[a-z0-9][a-z0-9_-]*)\.1password\.(com|eu|ca)' "" \
   '(?i)(example|<[^>]*>)\.1password\.(com|eu|ca)'
 
 # 1Password item, vault and account IDs are 26 letters and digits. One with
 # no digit, or no letter, is a word or a number, such as the specs' made-up
-# account ID, ABCDEFGHIJKLMNOPQRSTUVWXYZ.
+# account ID, ABCDEFGHIJKLMNOPQRSTUVWXYZ. The last two allowed are pieces of a
+# small base64 program in ReleaseKit's tests.
 bd_scan "26-character 1Password-style ID" \
   '\b[a-z0-9]{26}\b' "" \
-  '[A-Za-z]+' '[0-9]+'
+  '[A-Za-z]+' '[0-9]+' \
+  '[a]gIqPP72ciiDIufa8k2Vtaklxs' '[3]5ps3VFspWUdm8P1VtdHx7JFe0'
 
+# [U] matches what U does, and keeps these two lines from matching themselves.
 bd_scan "personal path under /Users" \
-  '/Users/[^/\s"'"'"'`)]+' "" \
-  '/Users/(me|you|someone|Shared|<[^>]*>)'
+  '/[U]sers/[^/\s"'"'"'`)]+' "" \
+  '/[U]sers/(me|you|someone|Shared|<[^>]*>)'
 
 # Hosts in URLs and quoted host values (keep, account) in the shipped config
 # and the contract's fixtures, which may name only reserved example domains.

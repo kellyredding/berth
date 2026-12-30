@@ -4,6 +4,9 @@ private AUDIT = File.expand_path("../../../../scripts/check-disclosure.sh", __DI
 
 # Made up, and joined here so the audit does not refuse this file.
 private STRANGER = "stranger@" + "madeup.invalid"
+private VAULT    = "op:/" + "/"
+private HOMES    = "/Use" + "rs/"
+private PIECES   = ["agIqPP72ciiDI" + "ufa8k2Vtaklxs", "35ps3VFspWUdm" + "8P1VtdHx7JFe0"]
 
 # Runs the audit over a throwaway repository holding one file, with a denylist
 # of one word, zebrafish.
@@ -45,6 +48,32 @@ describe "the disclosure audit" do
     result.exit_code.should eq(1)
     result.stdout.should contain("    notes.txt:1\n")
     result.stdout.should_not contain("@")
+  end
+
+  it "allows ReleaseKit's vault variables by exact name, and no other" do
+    audit("#{VAULT}$rkkn_vault_id/x #{VAULT}$rkkn_vault_name/x #{VAULT}$rksi_vault/x\n").exit_code.should eq(0)
+
+    result = audit("#{VAULT}$rksi_vault/x\n#{VAULT}$rksi_vaults/x\n#{VAULT}$rksi_vault/x #{VAULT}Zebra/x\n")
+    result.exit_code.should eq(1)
+    result.stdout.should contain("not a placeholder\n    notes.txt:2\n    notes.txt:3\n")
+    result.stdout.should_not contain("Zebra")
+  end
+
+  it "allows the pieces of ReleaseKit's test program by exact text" do
+    audit("#{PIECES.join(' ')}\n").exit_code.should eq(0)
+
+    result = audit("#{PIECES[0]}\n#{PIECES[0]} #{PIECES[1].sub('3', '4')}\n")
+    result.exit_code.should eq(1)
+    result.stdout.should contain("1Password-style ID\n    notes.txt:2\n")
+    result.stdout.should_not contain("notes.txt:1\n")
+  end
+
+  it "finds a personal path beside a placeholder" do
+    result = audit("#{HOMES}someone/x\n#{HOMES}someone/x #{HOMES}zebra/x\n")
+    result.exit_code.should eq(1)
+    result.stdout.should contain("    notes.txt:2\n")
+    result.stdout.should_not contain("notes.txt:1\n")
+    result.stdout.should_not contain("zebra")
   end
 
   it "prints where a denylisted term is, never the line, whatever the file's name" do
